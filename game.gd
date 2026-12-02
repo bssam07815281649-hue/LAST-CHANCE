@@ -23,6 +23,13 @@ var save_path:="user://island_progress.cfg"
 var hazards: Array[Node3D]=[]
 var menu:=false
 var paused:=false
+var flight_duration:=.72
+var flight_error:=Vector3.ZERO
+var coins:=0
+var overlay: PanelContainer
+var overlay_title: Label
+var overlay_button: Button
+var sound_on:=true
 var panel: PanelContainer
 var status: Label
 var progress: ProgressBar
@@ -111,15 +118,59 @@ func _ready():
  pause_button.size=Vector2(60,60)
  layer.add_child(pause_button)
  pause_button.pressed.connect(toggle_pause)
+ overlay=PanelContainer.new()
+ layer.add_child(overlay)
+ overlay.position=Vector2(35,350)
+ overlay.size=Vector2(470,220)
+ overlay.add_theme_stylebox_override("panel",style)
+ var menu_stack:=VBoxContainer.new()
+ overlay.add_child(menu_stack)
+ overlay_title=Label.new()
+ overlay_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ overlay_title.add_theme_font_size_override("font_size",34)
+ menu_stack.add_child(overlay_title)
+ overlay_button=Button.new()
+ overlay_button.custom_minimum_size=Vector2(0,65)
+ overlay_button.pressed.connect(menu_action)
+ menu_stack.add_child(overlay_button)
+ var sound_button:=Button.new()
+ sound_button.text="SOUND ON / OFF"
+ sound_button.pressed.connect(func(): sound_on=not sound_on)
+ menu_stack.add_child(sound_button)
  audio=AudioStreamPlayer.new()
  add_child(audio)
  var cfg:=ConfigFile.new()
  if cfg.load(save_path)==OK:
   stage=int(cfg.get_value("progress","stage",1))
+  coins=int(cfg.get_value("progress","coins",0))
  build()
+ menu=true
+ show_overlay("LAST CHANCE", "PLAY")
+func show_overlay(title_text:String,button_text:String):
+ overlay_title.text=title_text
+ overlay_button.text=button_text
+ overlay.visible=true
+func menu_action():
+ if menu:
+  menu=false
+ elif phase==5:
+  stage+=1
+  var cfg:=ConfigFile.new()
+  cfg.set_value("progress","stage",stage)
+  cfg.set_value("progress","coins",coins)
+  cfg.save(save_path)
+  build()
+ elif phase==4:
+  build()
+ paused=false
+ overlay.visible=false
 func toggle_pause():
+ if menu: return
  paused=not paused
+ if paused: show_overlay("PAUSED","RESUME")
+ else: overlay.visible=false
 func beep(freq:float):
+ if not sound_on: return
  var wav:=AudioStreamWAV.new()
  wav.format=AudioStreamWAV.FORMAT_16_BITS
  wav.mix_rate=22050
@@ -223,7 +274,7 @@ func build():
  camera.position=hero.position+Vector3(0,7,10)
  camera.look_at(hero.position+Vector3(0,1,-4))
 func _unhandled_input(event):
- if paused: return
+ if paused or menu: return
  if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
   if event.pressed:
    if phase==4:
@@ -250,13 +301,19 @@ func attach():
 func launch():
  if selected<0: return
  var k:=modes[selected]
+ flight_error=Vector3.ZERO
+ flight_duration=.72
  if phase==2 and k in [1,2,3,4]:
   var timing:=sin(clock*3.0) if k!=4 else sin(age*1.7)
   if timing<-.35:
    phase=4
    cable.visible=false
    return
-  if timing>.75: perfect+=1
+  if timing>.75:
+   perfect+=1
+   coins+=2
+  flight_error=Vector3((1.0-timing)*1.5,0,(1.0-timing)*1.1)
+  flight_duration=.65+timing*.16
  start=hero.position
  target=islands[selected+1]+Vector3.UP*.8
  clock=0
@@ -264,6 +321,7 @@ func launch():
  phase=3
  cable.visible=false
 func _physics_process(dt):
+ if menu: return
  if paused:
   status.text="PAUSED"
   return
@@ -272,6 +330,7 @@ func _physics_process(dt):
  for h in hazards:
   h.rotate_y(dt*(1.5+stage*.08))
  if phase==4:
+  if not overlay.visible: show_overlay("TRY AGAIN","RETRY")
   hero.position.y-=dt*5
   hero.rotate_z(dt*2)
  for i in range(anchors.size()):
@@ -304,10 +363,14 @@ func _physics_process(dt):
    launch()
  elif phase==3:
   clock+=dt
-  var t:=clampf(clock/.72,0,1)
-  hero.position=start.lerp(target,t)+Vector3.UP*sin(t*PI)*2.1
+  var t:=clampf(clock/flight_duration,0,1)
+  hero.position=start.lerp(target+flight_error,t)+Vector3.UP*sin(t*PI)*2.1
   if t>=1:
+   if hero.position.distance_to(target)>3.2:
+    phase=4
+    return
    beep(920)
+   coins+=1
    index=selected+1
    phase=5 if index>=anchors.size() else 0
  for j in range(limbs.size()):
@@ -327,8 +390,9 @@ func _physics_process(dt):
  var desired:=hero.position+Vector3(0,7,10)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
  camera.look_at(hero.position+Vector3(0,1,-4))
+ if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
  progress.value=index
- status.text="ISLAND HOOK  %02d   |   %d / 12" % [stage,index]
+ status.text="STAGE %02d   |   %d / 12   |   %d" % [stage,index,coins]
  if phase==0:
   status.text+="\n"+names[modes[index]]+"  •  HOLD"
  elif phase==2:
