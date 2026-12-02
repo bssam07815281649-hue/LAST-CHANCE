@@ -68,24 +68,76 @@ func cylinder(parent:Node3D,pos:Vector3,r:float,h:float,color:Color)->MeshInstan
  mesh.height=h
  mesh.radial_segments=10
  return shape(parent,mesh,pos,color)
+func terrain(parent:Node3D,p:Vector3,r:float,seed_id:int):
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=seed_id+731
+ var n:=24
+ var radii:=PackedFloat32Array()
+ for j in range(n):
+  radii.append(r*(1.0+.13*sin(j*TAU/n*3+seed_id)+.08*cos(j*TAU/n*5)))
+ var heights: Array[float]=[-4.0-p.y,-2.6,-1.0,-.22,.02,.15]
+ var widths: Array[float]=[.86,.94,.88,1.0,1.025,.95]
+ var palette: Array[Color]=[Color("b7a79b"),Color("a28b79"),Color("c2a48a"),Color("6b9d40"),Color("91c958")]
+ for k in range(5):
+  var st:=SurfaceTool.new()
+  st.begin(Mesh.PRIMITIVE_TRIANGLES)
+  for j in range(n):
+   var a:=float(j)*TAU/n
+   var b:=float(j+1)*TAU/n
+   var v0:=Vector3(cos(a)*radii[j]*widths[k],heights[k],sin(a)*radii[j]*widths[k])
+   var v1:=Vector3(cos(b)*radii[(j+1)%n]*widths[k],heights[k],sin(b)*radii[(j+1)%n]*widths[k])
+   var v2:=Vector3(cos(a)*radii[j]*widths[k+1],heights[k+1],sin(a)*radii[j]*widths[k+1])
+   var v3:=Vector3(cos(b)*radii[(j+1)%n]*widths[k+1],heights[k+1],sin(b)*radii[(j+1)%n]*widths[k+1])
+   for v in [v0,v2,v1,v1,v2,v3]:
+    st.add_vertex(v)
+  st.generate_normals()
+  var m:=shape(parent,st.commit(),p,palette[k])
+  (m.material_override as StandardMaterial3D).cull_mode=BaseMaterial3D.CULL_DISABLED
+ var top:=SurfaceTool.new()
+ top.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for j in range(n):
+  var a:=float(j)*TAU/n
+  var b:=float(j+1)*TAU/n
+  top.add_vertex(Vector3(0,.15,0))
+  top.add_vertex(Vector3(cos(a)*radii[j]*.95,.15,sin(a)*radii[j]*.95))
+  top.add_vertex(Vector3(cos(b)*radii[(j+1)%n]*.95,.15,sin(b)*radii[(j+1)%n]*.95))
+ top.generate_normals()
+ var cap:=shape(parent,top.commit(),p,Color("91c958"))
+ (cap.material_override as StandardMaterial3D).cull_mode=BaseMaterial3D.CULL_DISABLED
+ for j in range(5):
+  var a:=rng.randf_range(0,TAU)
+  var rock:=ball(parent,p+Vector3(cos(a)*r*.9,-2.9-p.y*.4,sin(a)*r*.9),rng.randf_range(.6,1.25),Color("a9bbc2"))
+  rock.scale=Vector3(1.2,1.5,.8)
+  rock.rotation=Vector3(.2,a,.3)
+func tree(p:Vector3,seed_id:int):
+ var trunk:=cylinder(world,p+Vector3.UP*.8,.18,1.6,Color("805c3e"))
+ trunk.rotation.z=.12*sin(seed_id)
+ for j in range(3):
+  var leaf:=ball(world,p+Vector3(sin(j*2.4)*.38,1.7+j*.25,cos(j*2.4)*.35),.65,Color("65ad43").lightened(j*.08))
+  leaf.scale=Vector3(1.1,1.15,.95)
 func _ready():
  var env:=WorldEnvironment.new()
  var e:=Environment.new()
  e.background_mode=Environment.BG_COLOR
- e.background_color=Color("a5e9f4")
+ e.background_color=Color("a8e3ef")
+ e.fog_enabled=true
+ e.fog_light_color=Color("a8e3ef")
+ e.fog_density=.008
  e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  e.ambient_light_color=Color("d8f5ff")
- e.ambient_light_energy=.8
+ e.ambient_light_energy=.48
  env.environment=e
  add_child(env)
  var sun:=DirectionalLight3D.new()
  sun.rotation_degrees=Vector3(-55,-35,0)
  sun.shadow_enabled=true
+ sun.light_energy=1.15
+ sun.directional_shadow_max_distance=65
  add_child(sun)
  camera=Camera3D.new()
  add_child(camera)
  camera.current=true
- camera.fov=65
+ camera.fov=58
  var layer:=CanvasLayer.new()
  add_child(layer)
  hud=Label.new()
@@ -95,8 +147,11 @@ func _ready():
  hud.visible=false
  panel=PanelContainer.new()
  layer.add_child(panel)
- panel.position=Vector2(16,18)
- panel.size=Vector2(508,110)
+ panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+ panel.offset_left=16
+ panel.offset_right=-16
+ panel.offset_top=18
+ panel.offset_bottom=105
  var style:=StyleBoxFlat.new()
  style.bg_color=Color(.04,.17,.22,.86)
  style.set_corner_radius_all(18)
@@ -114,14 +169,20 @@ func _ready():
  stack.add_child(progress)
  var pause_button:=Button.new()
  pause_button.text="II"
- pause_button.position=Vector2(460,150)
- pause_button.size=Vector2(60,60)
+ pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+ pause_button.offset_left=-76
+ pause_button.offset_right=-16
+ pause_button.offset_top=120
+ pause_button.offset_bottom=180
  layer.add_child(pause_button)
  pause_button.pressed.connect(toggle_pause)
  overlay=PanelContainer.new()
  layer.add_child(overlay)
- overlay.position=Vector2(35,350)
- overlay.size=Vector2(470,220)
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ overlay.offset_left=-220
+ overlay.offset_right=220
+ overlay.offset_top=-110
+ overlay.offset_bottom=110
  overlay.add_theme_stylebox_override("panel",style)
  var menu_stack:=VBoxContainer.new()
  overlay.add_child(menu_stack)
@@ -203,15 +264,40 @@ func build():
  held=false
  paused=false
  water=box(world,Vector3(0,-4,-85),Vector3(180,.4,240),Color("26c7df"))
- for j in range(36):
-  var wave:=box(world,Vector3(sin(j*13.1)*22,-3.77,-j*5.0),Vector3(2.5,.025,.09),Color("9af0f2"))
-  wave.rotation.y=sin(j)*.5
+ var shader:=Shader.new()
+ shader.code="""shader_type spatial;
+ render_mode cull_disabled;
+ varying vec3 wp;
+ void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
+ void fragment(){
+ vec2 p=wp.xz*.65;
+ float a=sin(p.x*2.1+sin(p.y*1.7+TIME*.6)*1.8);
+ float b=sin(p.y*2.4+sin(p.x*1.3-TIME*.45)*1.5);
+ float foam=pow(1.0-abs(a*b),15.0);
+ float waves=sin(p.x*.6+p.y*.7+TIME*.8)*.5+.5;
+ ALBEDO=mix(vec3(.035,.48,.69),vec3(.13,.76,.83),waves)+foam*.12;
+ ROUGHNESS=.38;
+ }"""
+ var wm:=ShaderMaterial.new()
+ wm.shader=shader
+ water.material_override=wm
+ for j in range(15):
+  var mountain:=CylinderMesh.new()
+  mountain.top_radius=0.0
+  mountain.bottom_radius=10.0+float(j%4)*3.0
+  mountain.height=18.0+float(j%5)*4.0
+  mountain.radial_segments=5
+  shape(world,mountain,Vector3(-65+float(j%2)*130,2,-float(j)*14),Color("65b7cb"))
  for i in range(13):
   var x:=sin(i*1.7+stage*.3)*5.5 if i>0 else 0.0
   var p:=Vector3(x,float(i%3)*.7,-i*12.0)
   islands.append(p)
-  cylinder(world,p-Vector3(0,1.7,0),3.8,3.2,Color("b5a598"))
-  cylinder(world,p-Vector3(0,.05,0),3.9,.35,Color("85ce54"))
+  terrain(world,p,3.7+float(i%4)*.25,i+stage*17)
+  var foam:=TorusMesh.new()
+  foam.inner_radius=3.5+float(i%4)*.25
+  foam.outer_radius=4.05+float(i%4)*.25
+  var shore:=shape(world,foam,Vector3(p.x,-3.76,p.z),Color("d1f4ed"))
+  shore.scale.y=.035
   for j in range(5):
    var q:=p+Vector3(3.1*cos(j*.65),.45,3.1*sin(j*.65))
    cylinder(world,q,.12,.85,Color("98643d"))
@@ -222,11 +308,10 @@ func build():
    for j in range(5):
     box(world,p+Vector3(0,.2,-2.5-j*.42),Vector3(1.8,.15,.38),Color("c18b50"))
   for j in range(3):
-   var q:=p+Vector3(-2.7+j*.7,0,-1.8)
-   cylinder(world,q+Vector3.UP*.65,.18,1.3,Color("936542"))
-   ball(world,q+Vector3.UP*1.55,.72,Color("59b94b"))
-  for j in range(4):
-   ball(world,p+Vector3(2.8*cos(j*1.5),-1.7,2.8*sin(j*1.5)),.85,Color("a9bac3"))
+   tree(p+Vector3(-2.4+sin(j*2.0+i)*.7,.15,-1.8+j*.9),i*3+j)
+  for j in range(3):
+   var flower:=ball(world,p+Vector3(2.0+j*.25,.25,1.5+sin(j)*.4),.12,Color("ffcb58"))
+   flower.scale.y=.6
   if i==12:
    cylinder(world,p+Vector3(0,1.5,0),.07,3,Color.WHITE)
    box(world,p+Vector3(.5,2.7,0),Vector3(1,.6,.08),Color("ffce45"))
@@ -271,8 +356,8 @@ func build():
  box(hero,Vector3(0,.42,.36),Vector3(.32,.14,.6),Color("ef5547"))
  cable=cylinder(world,Vector3.ZERO,.045,1,Color("ffe5a1"))
  cable.visible=false
- camera.position=hero.position+Vector3(0,7,10)
- camera.look_at(hero.position+Vector3(0,1,-4))
+ camera.position=hero.position+Vector3(2.5,6.2,9.5)
+ camera.look_at(hero.position+Vector3(0,1,-5))
 func _unhandled_input(event):
  if paused or menu: return
  if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
@@ -387,9 +472,9 @@ func _physics_process(dt):
   cable.position=(a+b)*.5
   cable.scale=Vector3(1,a.distance_to(b),1)
   cable.quaternion=Quaternion(Vector3.UP,(a-b).normalized())
- var desired:=hero.position+Vector3(0,7,10)
+ var desired:=hero.position+Vector3(2.5,6.2,9.5)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
- camera.look_at(hero.position+Vector3(0,1,-4))
+ camera.look_at(hero.position+Vector3(0,1,-5))
  if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
  progress.value=index
  status.text="STAGE %02d   |   %d / 12   |   %d" % [stage,index,coins]
