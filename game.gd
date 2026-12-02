@@ -16,6 +16,11 @@ var start:=Vector3.ZERO
 var velocity:=Vector3.ZERO
 var target:=Vector3.ZERO
 var held:=false
+var perfect:=0
+var total_time:=0.0
+var best_stage:=1
+var save_path:="user://island_progress.cfg"
+var hazards: Array[Node3D]=[]
 var selected:=-1
 var colors: Array[Color]=[Color("53ed82"),Color("ffad42"),Color("b784ff"),Color("ff6483"),Color("49d9ff"),Color("ffe15a")]
 var world: Node3D
@@ -71,6 +76,9 @@ func _ready():
  layer.add_child(hud)
  hud.position=Vector2(18,22)
  hud.add_theme_font_size_override("font_size",24)
+ var cfg:=ConfigFile.new()
+ if cfg.load(save_path)==OK:
+  stage=int(cfg.get_value("progress","stage",1))
  build()
 func build():
  if is_instance_valid(world):
@@ -78,6 +86,9 @@ func build():
   world.queue_free()
  world=Node3D.new()
  add_child(world)
+ hazards.clear()
+ perfect=0
+ total_time=0
  anchors.clear()
  bases.clear()
  modes.clear()
@@ -100,7 +111,10 @@ func build():
    ball(world,q+Vector3.UP*1.55,.72,Color("59b94b"))
   for j in range(4):
    ball(world,p+Vector3(2.8*cos(j*1.5),-1.7,2.8*sin(j*1.5)),.85,Color("a9bac3"))
-  if i==12: continue
+  if i==12:
+   cylinder(world,p+Vector3(0,1.5,0),.07,3,Color.WHITE)
+   box(world,p+Vector3(.5,2.7,0),Vector3(1,.6,.08),Color("ffce45"))
+   continue
   var next_x:=sin((i+1)*1.7+stage*.3)*5.5
   var a:=Vector3((x+next_x)*.5,p.y+4.3,p.z-6)
   var node:=Node3D.new()
@@ -120,6 +134,14 @@ func build():
   mat.emission=colors[kind]
   mat.emission_energy_multiplier=.8
   ball(node,Vector3.ZERO,.18,Color.WHITE)
+  if i%3==2:
+   var hazard:=Node3D.new()
+   world.add_child(hazard)
+   hazard.position=p+Vector3(0,1.4,-2.5)
+   for j in range(4):
+    var blade:=box(hazard,Vector3.ZERO,Vector3(.18,.22,3.4),Color("e45b49"))
+    blade.rotation.y=j*PI/4
+   hazards.append(hazard)
   if kind==4:
    box(world,a,Vector3(4,.12,.12),Color("648998"))
  hero=Node3D.new()
@@ -145,7 +167,7 @@ func _input(event):
     stage+=1
     build()
     return
-   if phase==0 or phase==3:
+   if phase==0:
     attach()
   else:
    held=false
@@ -160,6 +182,14 @@ func attach():
  phase=1
 func launch():
  if selected<0: return
+ var k:=modes[selected]
+ if phase==2 and k in [1,2,3,4]:
+  var timing:=sin(clock*3.0) if k!=4 else sin(age*1.7)
+  if timing<-.35:
+   phase=4
+   cable.visible=false
+   return
+  if timing>.75: perfect+=1
  start=hero.position
  target=islands[selected+1]+Vector3.UP*.8
  clock=0
@@ -167,6 +197,12 @@ func launch():
  cable.visible=false
 func _physics_process(dt):
  age+=dt
+ if phase<4: total_time+=dt
+ for h in hazards:
+  h.rotate_y(dt*(1.5+stage*.08))
+ if phase==4:
+  hero.position.y-=dt*5
+  hero.rotate_z(dt*2)
  for i in range(anchors.size()):
   if modes[i]==4:
    anchors[i].position=bases[i]+Vector3(sin(age*1.7)*1.8,0,0)
