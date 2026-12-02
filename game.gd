@@ -21,6 +21,9 @@ var total_time:=0.0
 var best_stage:=1
 var save_path:="user://island_progress.cfg"
 var hazards: Array[Node3D]=[]
+var menu:=true
+var limbs: Array[Node3D]=[]
+var water: MeshInstance3D
 var selected:=-1
 var colors: Array[Color]=[Color("53ed82"),Color("ffad42"),Color("b784ff"),Color("ff6483"),Color("49d9ff"),Color("ffe15a")]
 var world: Node3D
@@ -87,6 +90,7 @@ func build():
  world=Node3D.new()
  add_child(world)
  hazards.clear()
+ limbs.clear()
  perfect=0
  total_time=0
  anchors.clear()
@@ -98,7 +102,10 @@ func build():
  phase=0
  age=0
  held=false
- box(world,Vector3(0,-4,-85),Vector3(180,.4,240),Color("26c7df"))
+ water=box(world,Vector3(0,-4,-85),Vector3(180,.4,240),Color("26c7df"))
+ for j in range(36):
+  var wave:=box(world,Vector3(sin(j*13.1)*22,-3.77,-j*5.0),Vector3(2.5,.025,.09),Color("9af0f2"))
+  wave.rotation.y=sin(j)*.5
  for i in range(13):
   var x:=sin(i*1.7+stage*.3)*5.5 if i>0 else 0.0
   var p:=Vector3(x,float(i%3)*.7,-i*12.0)
@@ -150,8 +157,8 @@ func build():
  ball(hero,Vector3(0,.65,0),.28,Color("ffd3a0"))
  box(hero,Vector3(0,.16,0),Vector3(.46,.65,.3),Color("285c91"))
  for side in [-1,1]:
-  box(hero,Vector3(side*.16,-.38,0),Vector3(.18,.48,.2),Color("263e55"))
-  box(hero,Vector3(side*.34,.15,0),Vector3(.16,.55,.17),Color("ffd3a0"))
+  limbs.append(box(hero,Vector3(side*.16,-.38,0),Vector3(.18,.48,.2),Color("263e55")))
+  limbs.append(box(hero,Vector3(side*.34,.15,0),Vector3(.16,.55,.17),Color("ffd3a0")))
  box(hero,Vector3(0,.42,.36),Vector3(.32,.14,.6),Color("ef5547"))
  cable=cylinder(world,Vector3.ZERO,.045,1,Color("ffe5a1"))
  cable.visible=false
@@ -238,6 +245,13 @@ func _physics_process(dt):
   if t>=1:
    index=selected+1
    phase=5 if index>=anchors.size() else 0
+ for j in range(limbs.size()):
+  limbs[j].rotation.x=sin(age*12+j*PI*.5)*.18 if phase==0 else -.6 if j%2==1 else .35
+ if phase==3:
+  for h in hazards:
+   if hero.position.distance_to(h.position)<1.0:
+    phase=4
+    break
  if phase==1 or phase==2:
   var a:=anchors[selected].position
   var b:=hero.position+Vector3.UP*.3
