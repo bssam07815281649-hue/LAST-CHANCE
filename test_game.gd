@@ -5,6 +5,10 @@ func run():
  var game=load("res://main.tscn").instantiate()
  root.add_child(game)
  await process_frame
+ game.stage=1
+ game.build()
+ game.menu_action()
+ await process_frame
  game.attach()
  await create_timer(.6).timeout
  await RenderingServer.frame_post_draw
