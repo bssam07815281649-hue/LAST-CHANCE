@@ -77,7 +77,7 @@ func terrain(parent:Node3D,p:Vector3,r:float,seed_id:int):
   radii.append(r*(1.0+.13*sin(j*TAU/n*3+seed_id)+.08*cos(j*TAU/n*5)))
  var heights: Array[float]=[-4.0-p.y,-2.6,-1.0,-.22,.02,.15]
  var widths: Array[float]=[.86,.94,.88,1.0,1.025,.95]
- var palette: Array[Color]=[Color("b7a79b"),Color("a28b79"),Color("c2a48a"),Color("6b9d40"),Color("91c958")]
+ var palette: Array[Color]=[Color("9e8270"),Color("a28b79"),Color("ae8c70"),Color("6b9d40"),Color("68ad36")]
  for k in range(5):
   var st:=SurfaceTool.new()
   st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -102,7 +102,7 @@ func terrain(parent:Node3D,p:Vector3,r:float,seed_id:int):
   top.add_vertex(Vector3(cos(a)*radii[j]*.95,.15,sin(a)*radii[j]*.95))
   top.add_vertex(Vector3(cos(b)*radii[(j+1)%n]*.95,.15,sin(b)*radii[(j+1)%n]*.95))
  top.generate_normals()
- var cap:=shape(parent,top.commit(),p,Color("91c958"))
+ var cap:=shape(parent,top.commit(),p,Color("68ad36"))
  (cap.material_override as StandardMaterial3D).cull_mode=BaseMaterial3D.CULL_DISABLED
  for j in range(5):
   var a:=rng.randf_range(0,TAU)
@@ -113,7 +113,7 @@ func tree(p:Vector3,seed_id:int):
  var trunk:=cylinder(world,p+Vector3.UP*.8,.18,1.6,Color("805c3e"))
  trunk.rotation.z=.12*sin(seed_id)
  for j in range(3):
-  var leaf:=ball(world,p+Vector3(sin(j*2.4)*.38,1.7+j*.25,cos(j*2.4)*.35),.65,Color("65ad43").lightened(j*.08))
+  var leaf:=ball(world,p+Vector3(sin(j*2.4)*.38,1.7+j*.25,cos(j*2.4)*.35),.65,Color("438e32").lightened(j*.045))
   leaf.scale=Vector3(1.1,1.15,.95)
 func _ready():
  var env:=WorldEnvironment.new()
@@ -122,16 +122,16 @@ func _ready():
  e.background_color=Color("a8e3ef")
  e.fog_enabled=true
  e.fog_light_color=Color("a8e3ef")
- e.fog_density=.008
+ e.fog_density=.003
  e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- e.ambient_light_color=Color("d8f5ff")
- e.ambient_light_energy=.48
+ e.ambient_light_color=Color("dce8ed")
+ e.ambient_light_energy=.30
  env.environment=e
  add_child(env)
  var sun:=DirectionalLight3D.new()
  sun.rotation_degrees=Vector3(-55,-35,0)
  sun.shadow_enabled=true
- sun.light_energy=1.15
+ sun.light_energy=.65
  sun.directional_shadow_max_distance=65
  add_child(sun)
  camera=Camera3D.new()
@@ -275,7 +275,7 @@ func build():
  float b=sin(p.y*2.4+sin(p.x*1.3-TIME*.45)*1.5);
  float foam=pow(1.0-abs(a*b),15.0);
  float waves=sin(p.x*.6+p.y*.7+TIME*.8)*.5+.5;
- ALBEDO=mix(vec3(.035,.48,.69),vec3(.13,.76,.83),waves)+foam*.12;
+ ALBEDO=mix(vec3(.015,.27,.48),vec3(.035,.53,.66),waves)+foam*.07;
  ROUGHNESS=.38;
  }"""
  var wm:=ShaderMaterial.new()
@@ -333,7 +333,7 @@ func build():
   var mat:=r.material_override as StandardMaterial3D
   mat.emission_enabled=true
   mat.emission=colors[kind]
-  mat.emission_energy_multiplier=.8
+  mat.emission_energy_multiplier=.4
   ball(node,Vector3.ZERO,.18,Color.WHITE)
   if i%3==2:
    var hazard:=Node3D.new()
