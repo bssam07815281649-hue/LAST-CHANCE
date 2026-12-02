@@ -1,123 +1,218 @@
-extends Node2D
-var p := Vector2(270,0)
-var v := Vector2(100,-120)
-var anchor := Vector2.ZERO
-var attached := false
-var rope := 0.0
-var lava := 250.0
-var cam := -650.0
-var elapsed := 0.0
-var state := 0
-var points: Array[Vector2] = []
-var broken := {}
-var strain := 0.0
-var best := 0.0
-var selected := -1
+extends Node3D
+var hero: Node3D
+var camera: Camera3D
+var cable: MeshInstance3D
+var hud: Label
+var anchors: Array[Node3D]=[]
+var bases: Array[Vector3]=[]
+var modes: Array[int]=[]
+var islands: Array[Vector3]=[]
+var index:=0
+var stage:=1
+var phase:=0
+var clock:=0.0
+var age:=0.0
+var start:=Vector3.ZERO
+var velocity:=Vector3.ZERO
+var target:=Vector3.ZERO
+var held:=false
+var selected:=-1
+var colors: Array[Color]=[Color("53ed82"),Color("ffad42"),Color("b784ff"),Color("ff6483"),Color("49d9ff"),Color("ffe15a")]
+var world: Node3D
+func shape(parent:Node3D, mesh:Mesh, pos:Vector3, color:Color)->MeshInstance3D:
+ var m:=MeshInstance3D.new()
+ m.mesh=mesh
+ var mat:=StandardMaterial3D.new()
+ mat.albedo_color=color
+ mat.roughness=.85
+ m.material_override=mat
+ parent.add_child(m)
+ m.position=pos
+ return m
+func box(parent:Node3D,pos:Vector3,size:Vector3,color:Color)->MeshInstance3D:
+ var mesh:=BoxMesh.new()
+ mesh.size=size
+ return shape(parent,mesh,pos,color)
+func ball(parent:Node3D,pos:Vector3,r:float,color:Color)->MeshInstance3D:
+ var mesh:=SphereMesh.new()
+ mesh.radius=r
+ mesh.height=r*2
+ mesh.radial_segments=12
+ mesh.rings=6
+ return shape(parent,mesh,pos,color)
+func cylinder(parent:Node3D,pos:Vector3,r:float,h:float,color:Color)->MeshInstance3D:
+ var mesh:=CylinderMesh.new()
+ mesh.top_radius=r
+ mesh.bottom_radius=r*1.08
+ mesh.height=h
+ mesh.radial_segments=10
+ return shape(parent,mesh,pos,color)
 func _ready():
- reset()
-func reset():
- p=Vector2(270,0)
- v=Vector2(100,-120)
- lava=250
- cam=-650
- elapsed=0
- state=0
- attached=false
- best=0
- points.clear()
- broken.clear()
- for i in range(1,29):
-  points.append(Vector2(95 if i%2==0 else 445,-i*145.0))
+ var env:=WorldEnvironment.new()
+ var e:=Environment.new()
+ e.background_mode=Environment.BG_COLOR
+ e.background_color=Color("a5e9f4")
+ e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ e.ambient_light_color=Color("d8f5ff")
+ e.ambient_light_energy=.8
+ env.environment=e
+ add_child(env)
+ var sun:=DirectionalLight3D.new()
+ sun.rotation_degrees=Vector3(-55,-35,0)
+ sun.shadow_enabled=true
+ add_child(sun)
+ camera=Camera3D.new()
+ add_child(camera)
+ camera.current=true
+ camera.fov=65
+ var layer:=CanvasLayer.new()
+ add_child(layer)
+ hud=Label.new()
+ layer.add_child(hud)
+ hud.position=Vector2(18,22)
+ hud.add_theme_font_size_override("font_size",24)
+ build()
+func build():
+ if is_instance_valid(world):
+  remove_child(world)
+  world.queue_free()
+ world=Node3D.new()
+ add_child(world)
+ anchors.clear()
+ bases.clear()
+ modes.clear()
+ islands.clear()
+ index=0
+ selected=-1
+ phase=0
+ age=0
+ held=false
+ box(world,Vector3(0,-4,-85),Vector3(180,.4,240),Color("26c7df"))
+ for i in range(13):
+  var x:=sin(i*1.7+stage*.3)*5.5 if i>0 else 0.0
+  var p:=Vector3(x,float(i%3)*.7,-i*12.0)
+  islands.append(p)
+  cylinder(world,p-Vector3(0,1.7,0),3.8,3.2,Color("b5a598"))
+  cylinder(world,p-Vector3(0,.05,0),3.9,.35,Color("85ce54"))
+  for j in range(3):
+   var q:=p+Vector3(-2.7+j*.7,0,-1.8)
+   cylinder(world,q+Vector3.UP*.65,.18,1.3,Color("936542"))
+   ball(world,q+Vector3.UP*1.55,.72,Color("59b94b"))
+  for j in range(4):
+   ball(world,p+Vector3(2.8*cos(j*1.5),-1.7,2.8*sin(j*1.5)),.85,Color("a9bac3"))
+  if i==12: continue
+  var next_x:=sin((i+1)*1.7+stage*.3)*5.5
+  var a:=Vector3((x+next_x)*.5,p.y+4.3,p.z-6)
+  var node:=Node3D.new()
+  world.add_child(node)
+  node.position=a
+  anchors.append(node)
+  bases.append(a)
+  var kind:=(i+stage-1)%6
+  modes.append(kind)
+  var ring:=TorusMesh.new()
+  ring.inner_radius=.32
+  ring.outer_radius=.55
+  var r:=shape(node,ring,Vector3.ZERO,colors[kind])
+  r.rotation_degrees.x=90
+  var mat:=r.material_override as StandardMaterial3D
+  mat.emission_enabled=true
+  mat.emission=colors[kind]
+  mat.emission_energy_multiplier=.8
+  ball(node,Vector3.ZERO,.18,Color.WHITE)
+  if kind==4:
+   box(world,a,Vector3(4,.12,.12),Color("648998"))
+ hero=Node3D.new()
+ world.add_child(hero)
+ hero.position=islands[0]+Vector3.UP*.8
+ ball(hero,Vector3(0,.65,0),.28,Color("ffd3a0"))
+ box(hero,Vector3(0,.16,0),Vector3(.46,.65,.3),Color("285c91"))
+ for side in [-1,1]:
+  box(hero,Vector3(side*.16,-.38,0),Vector3(.18,.48,.2),Color("263e55"))
+  box(hero,Vector3(side*.34,.15,0),Vector3(.16,.55,.17),Color("ffd3a0"))
+ box(hero,Vector3(0,.42,.36),Vector3(.32,.14,.6),Color("ef5547"))
+ cable=cylinder(world,Vector3.ZERO,.045,1,Color("ffe5a1"))
+ cable.visible=false
+ camera.position=hero.position+Vector3(0,7,10)
+ camera.look_at(hero.position+Vector3(0,1,-4))
 func _input(event):
  if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
   if event.pressed:
-   if state>=2:
-    reset()
+   if phase==4:
+    build()
     return
-   state=1
-   selected=-1
-   var dist := 460.0
-   for i in range(points.size()):
-    var q := points[i]
-    if not broken.has(i) and q.y<p.y-45 and p.distance_to(q)<dist:
-     dist=p.distance_to(q)
-     selected=i
-   if selected>=0:
-    anchor=points[selected]
-    rope=dist
-    attached=true
-    strain=0
+   if phase==5:
+    stage+=1
+    build()
+    return
+   if phase==0 or phase==3:
+    attach()
   else:
-   attached=false
+   held=false
+   if phase==2:
+    launch()
+func attach():
+ if index>=anchors.size(): return
+ selected=index
+ held=true
+ start=hero.position
+ clock=0
+ phase=1
+func launch():
+ if selected<0: return
+ start=hero.position
+ target=islands[selected+1]+Vector3.UP*.8
+ clock=0
+ phase=3
+ cable.visible=false
 func _physics_process(dt):
- if state==1:
-  elapsed+=dt
-  lava-=(85+elapsed*.7)*dt
-  v.y+=520*dt
-  if attached:
-   strain+=dt
-   rope=maxf(85,rope-155*dt)
-   var n := (anchor-p).normalized()
-   v+=n*440*dt
-   if strain>1.1 and selected%5==0:
-    broken[selected]=true
-    attached=false
-  v=v.limit_length(780)
-  p+=v*dt
-  if attached and p.distance_to(anchor)>rope:
-   var n := (p-anchor).normalized()
-   p=anchor+n*rope
-   v-=n*maxf(0,v.dot(n))
-  if p.x<35 or p.x>505:
-   p.x=clampf(p.x,35,505)
-   v.x*=-.65
-  best=maxf(best,-p.y)
-  cam=lerpf(cam,minf(cam,p.y-580),minf(1,dt*5))
-  if p.y+20>lava:
-   state=2
-   attached=false
-  if p.y< -3900:
-   state=3
-   attached=false
- queue_redraw()
-func screen(q:Vector2)->Vector2:
- return q-Vector2(0,cam)
-func _draw():
- draw_rect(Rect2(0,0,540,960),Color("8bd8e4"))
- for i in range(8):
-  var y := fposmod(i*180-cam*.15,1200)-180
-  draw_colored_polygon(PackedVector2Array([Vector2(0,y+230),Vector2(130,y),Vector2(340,y+230)]),Color("6baab7"))
- for i in range(-2,34):
-  var y := -i*145.0-cam
-  if y< -200 or y>1100: continue
-  for side in [0,1]:
-   var x := 0.0 if side==0 else 540.0
-   var d := 1.0 if side==0 else -1.0
-   draw_colored_polygon(PackedVector2Array([Vector2(x,y-80),Vector2(x+d*(65+20*sin(i*2.0)),y-55),Vector2(x+d*40,y+80),Vector2(x,y+80)]),Color("554650"))
- for i in range(points.size()):
-  if broken.has(i): continue
-  var q := screen(points[i])
-  draw_circle(q,23,Color("78606a"))
-  draw_circle(q,12,Color("ff795a") if i%5==0 else Color("ffd35c"))
-  draw_circle(q,5,Color.WHITE)
- var ly := lava-cam
- if ly<960:
-  draw_rect(Rect2(0,maxf(0,ly),540,960-maxf(0,ly)),Color("ef491f"))
-  for i in range(19):
-   draw_circle(Vector2(i*30,ly+sin(i+elapsed*5)*7),17,Color("ffad36"))
- var s := screen(p)
- if attached: draw_line(screen(anchor),s,Color("ffe1a1"),5,true)
- draw_circle(s+Vector2(0,-15),15,Color("ffcf92"))
- draw_line(s,s+Vector2(0,23),Color("e75a36"),21,true)
- for d in [-1,1]:
-  draw_line(s+Vector2(0,5),s+Vector2(d*18,-8+sin(elapsed*12)*8),Color("ffcf92"),7,true)
-  draw_line(s+Vector2(0,20),s+Vector2(d*12,35+cos(elapsed*12)*7),Color("34485d"),8,true)
- draw_rect(Rect2(25,28,490,14),Color("34485d"))
- draw_rect(Rect2(25,28,490*clampf(best/3900,0,1),14),Color("b5f55c"))
- var f := ThemeDB.fallback_font
- draw_string(f,Vector2(25,78),str(int(best/10))+" m",HORIZONTAL_ALIGNMENT_LEFT,-1,26,Color("253b50"))
- if state==0 or state>=2:
-  draw_rect(Rect2(35,380,470,175),Color(.08,.12,.18,.85))
-  var label := "HOLD TO SWING" if state==0 else ("ESCAPED!" if state==3 else "TRY AGAIN")
-  draw_string(f,Vector2(50,450),label,HORIZONTAL_ALIGNMENT_CENTER,440,34,Color.WHITE)
-  draw_string(f,Vector2(50,505),"RELEASE TO FLY" if state==0 else "TAP",HORIZONTAL_ALIGNMENT_CENTER,440,24,Color("ffd35c"))
+ age+=dt
+ for i in range(anchors.size()):
+  if modes[i]==4:
+   anchors[i].position=bases[i]+Vector3(sin(age*1.7)*1.8,0,0)
+ if phase==1:
+  clock+=dt
+  var a:=anchors[selected].position
+  hero.position=start.lerp(a+Vector3(0,-2,1),smoothstep(0,1,clock/.42))
+  if clock>=.42:
+   phase=2
+   clock=0
+   if not held: launch()
+ elif phase==2:
+  clock+=dt
+  var a:=anchors[selected].position
+  var k:=modes[selected]
+  var t:=clock*3.0
+  match k:
+   0: hero.position=a+Vector3(0,-1.3,-clock*2)
+   1: hero.position=a+Vector3(0,-2.5*cos(sin(t)*1.15),2.5*sin(sin(t)*1.15))
+   2: hero.position=a+Vector3(2.4*sin(t),-1.5,2.4*cos(t))
+   3: hero.position=a+Vector3(0,-2.4*cos(t),2.4*sin(t))
+   4: hero.position=a+Vector3(0,-2,0)
+   5: hero.position=a+Vector3(0,-2,0)
+  if k==5 and clock>1.15:
+   phase=4
+   cable.visible=false
+  elif clock>2.5 or (k==0 and clock>.25):
+   launch()
+ elif phase==3:
+  clock+=dt
+  var t:=clampf(clock/.72,0,1)
+  hero.position=start.lerp(target,t)+Vector3.UP*sin(t*PI)*2.1
+  if t>=1:
+   index=selected+1
+   phase=5 if index>=anchors.size() else 0
+ if phase==1 or phase==2:
+  var a:=anchors[selected].position
+  var b:=hero.position+Vector3.UP*.3
+  cable.visible=true
+  cable.position=(a+b)*.5
+  cable.scale=Vector3(1,a.distance_to(b),1)
+  cable.quaternion=Quaternion(Vector3.UP,(a-b).normalized())
+ var desired:=hero.position+Vector3(0,7,10)
+ camera.position=camera.position.lerp(desired,minf(1,dt*5))
+ camera.look_at(hero.position+Vector3(0,1,-4))
+ hud.text="ISLAND HOOK   %02d\n%d / 12" % [stage,index]
+ if phase==0: hud.text+="\nTAP TO GRAPPLE"
+ if phase==4: hud.text+="\nMISSED! TAP TO RETRY"
+ if phase==5: hud.text+="\nCOMPLETE! TAP FOR NEXT"
