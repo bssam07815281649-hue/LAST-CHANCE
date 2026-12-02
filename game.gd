@@ -21,7 +21,13 @@ var total_time:=0.0
 var best_stage:=1
 var save_path:="user://island_progress.cfg"
 var hazards: Array[Node3D]=[]
-var menu:=true
+var menu:=false
+var paused:=false
+var panel: PanelContainer
+var status: Label
+var progress: ProgressBar
+var audio: AudioStreamPlayer
+var names: Array[String]=["DIRECT","SWING","ORBIT","FLIP","MOVING","FRAGILE"]
 var limbs: Array[Node3D]=[]
 var water: MeshInstance3D
 var selected:=-1
@@ -79,10 +85,52 @@ func _ready():
  layer.add_child(hud)
  hud.position=Vector2(18,22)
  hud.add_theme_font_size_override("font_size",24)
+ hud.visible=false
+ panel=PanelContainer.new()
+ layer.add_child(panel)
+ panel.position=Vector2(16,18)
+ panel.size=Vector2(508,110)
+ var style:=StyleBoxFlat.new()
+ style.bg_color=Color(.04,.17,.22,.86)
+ style.set_corner_radius_all(18)
+ panel.add_theme_stylebox_override("panel",style)
+ var stack:=VBoxContainer.new()
+ panel.add_child(stack)
+ status=Label.new()
+ status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ status.add_theme_font_size_override("font_size",24)
+ stack.add_child(status)
+ progress=ProgressBar.new()
+ progress.max_value=12
+ progress.show_percentage=false
+ progress.custom_minimum_size=Vector2(0,12)
+ stack.add_child(progress)
+ var pause_button:=Button.new()
+ pause_button.text="II"
+ pause_button.position=Vector2(460,150)
+ pause_button.size=Vector2(60,60)
+ layer.add_child(pause_button)
+ pause_button.pressed.connect(toggle_pause)
+ audio=AudioStreamPlayer.new()
+ add_child(audio)
  var cfg:=ConfigFile.new()
  if cfg.load(save_path)==OK:
   stage=int(cfg.get_value("progress","stage",1))
  build()
+func toggle_pause():
+ paused=not paused
+func beep(freq:float):
+ var wav:=AudioStreamWAV.new()
+ wav.format=AudioStreamWAV.FORMAT_16_BITS
+ wav.mix_rate=22050
+ var data:=PackedByteArray()
+ data.resize(4400)
+ for i in range(2200):
+  var sample:=int(sin(i*TAU*freq/22050.0)*7000*(1.0-i/2200.0))
+  data.encode_s16(i*2,sample)
+ wav.data=data
+ audio.stream=wav
+ audio.play()
 func build():
  if is_instance_valid(world):
   remove_child(world)
@@ -102,6 +150,7 @@ func build():
  phase=0
  age=0
  held=false
+ paused=false
  water=box(world,Vector3(0,-4,-85),Vector3(180,.4,240),Color("26c7df"))
  for j in range(36):
   var wave:=box(world,Vector3(sin(j*13.1)*22,-3.77,-j*5.0),Vector3(2.5,.025,.09),Color("9af0f2"))
@@ -112,6 +161,15 @@ func build():
   islands.append(p)
   cylinder(world,p-Vector3(0,1.7,0),3.8,3.2,Color("b5a598"))
   cylinder(world,p-Vector3(0,.05,0),3.9,.35,Color("85ce54"))
+  for j in range(5):
+   var q:=p+Vector3(3.1*cos(j*.65),.45,3.1*sin(j*.65))
+   cylinder(world,q,.12,.85,Color("98643d"))
+  for j in range(3):
+   var q:=p+Vector3(-1.7+j*.65,.27,1.8)
+   ball(world,q,.16,Color("ffe36a"))
+  if i%3==0:
+   for j in range(5):
+    box(world,p+Vector3(0,.2,-2.5-j*.42),Vector3(1.8,.15,.38),Color("c18b50"))
   for j in range(3):
    var q:=p+Vector3(-2.7+j*.7,0,-1.8)
    cylinder(world,q+Vector3.UP*.65,.18,1.3,Color("936542"))
@@ -164,7 +222,8 @@ func build():
  cable.visible=false
  camera.position=hero.position+Vector3(0,7,10)
  camera.look_at(hero.position+Vector3(0,1,-4))
-func _input(event):
+func _unhandled_input(event):
+ if paused: return
  if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
   if event.pressed:
    if phase==4:
@@ -183,6 +242,7 @@ func _input(event):
 func attach():
  if index>=anchors.size(): return
  selected=index
+ beep(480)
  held=true
  start=hero.position
  clock=0
@@ -200,9 +260,13 @@ func launch():
  start=hero.position
  target=islands[selected+1]+Vector3.UP*.8
  clock=0
+ beep(720)
  phase=3
  cable.visible=false
 func _physics_process(dt):
+ if paused:
+  status.text="PAUSED"
+  return
  age+=dt
  if phase<4: total_time+=dt
  for h in hazards:
@@ -243,6 +307,7 @@ func _physics_process(dt):
   var t:=clampf(clock/.72,0,1)
   hero.position=start.lerp(target,t)+Vector3.UP*sin(t*PI)*2.1
   if t>=1:
+   beep(920)
    index=selected+1
    phase=5 if index>=anchors.size() else 0
  for j in range(limbs.size()):
@@ -262,6 +327,16 @@ func _physics_process(dt):
  var desired:=hero.position+Vector3(0,7,10)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
  camera.look_at(hero.position+Vector3(0,1,-4))
+ progress.value=index
+ status.text="ISLAND HOOK  %02d   |   %d / 12" % [stage,index]
+ if phase==0:
+  status.text+="\n"+names[modes[index]]+"  •  HOLD"
+ elif phase==2:
+  status.text+="\nRELEASE  •  "+names[modes[selected]]
+ elif phase==4:
+  status.text+="\nMISSED  •  TAP TO RETRY"
+ elif phase==5:
+  status.text+="\nCOMPLETE  •  TAP FOR NEXT"
  hud.text="ISLAND HOOK   %02d\n%d / 12" % [stage,index]
  if phase==0: hud.text+="\nTAP TO GRAPPLE"
  if phase==4: hud.text+="\nMISSED! TAP TO RETRY"
