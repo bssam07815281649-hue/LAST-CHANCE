@@ -40,6 +40,7 @@ var water: MeshInstance3D
 var selected:=-1
 var colors: Array[Color]=[Color("53ed82"),Color("ffad42"),Color("b784ff"),Color("ff6483"),Color("49d9ff"),Color("ffe15a")]
 var world: Node3D
+var canyon:=false
 func shape(parent:Node3D, mesh:Mesh, pos:Vector3, color:Color)->MeshInstance3D:
  var m:=MeshInstance3D.new()
  m.mesh=mesh
@@ -244,6 +245,7 @@ func beep(freq:float):
  audio.stream=wav
  audio.play()
 func build():
+ canyon=stage%3==0
  if is_instance_valid(world):
   remove_child(world)
   world.queue_free()
@@ -288,6 +290,12 @@ func build():
   mountain.height=18.0+float(j%5)*4.0
   mountain.radial_segments=5
   shape(world,mountain,Vector3(-65+float(j%2)*130,2,-float(j)*14),Color("65b7cb"))
+ if canyon:
+  build_canyon()
+ else:
+  build_islands()
+ build_hero()
+func build_islands():
  for i in range(13):
   var x:=sin(i*1.7+stage*.3)*2.2 if i>0 else 0.0
   var p:=Vector3(x,float(i%3)*.7,-i*19.0)
@@ -348,6 +356,7 @@ func build():
    hazards.append(hazard)
   if kind==4:
    box(world,a,Vector3(4,.12,.12),Color("648998"))
+func build_hero():
  hero=Node3D.new()
  world.add_child(hero)
  hero.position=islands[0]+Vector3.UP*.8
@@ -360,8 +369,55 @@ func build():
  box(hero,Vector3(.37,.22,-.18),Vector3(.22,.22,.48),Color("344d78"))
  cable=cylinder(world,Vector3.ZERO,.035,1,Color("49d9ff"))
  cable.visible=false
- camera.position=hero.position+Vector3(0.65,1.65,3.8)
- camera.look_at(hero.position+Vector3(0,0.65,-6))
+ camera.position=hero.position+(Vector3(0,0.65,3.4) if canyon else Vector3(0.65,1.65,3.8))
+ aim_camera()
+func aim_camera():
+ if canyon:
+  camera.look_at(hero.position+Vector3(0,2.8,-5.5))
+ else:
+  camera.look_at(hero.position+Vector3(0,.65,-6))
+func build_canyon():
+ for side in [-1,1]:
+  for j in range(15):
+   var rock:=box(world,Vector3(side*(5.8+.35*sin(j*2.3)),j*5.2-3,-5),Vector3(4.2,5.6,18),Color("857d78").lightened(float(j%3)*.045))
+   rock.rotation.z=sin(j*1.7)*.045
+   for k in range(3):
+    var facet:=ball(world,Vector3(side*4.1,j*5.2-2+k*1.4,-9+k*4),1.25,Color("a49a88"))
+    facet.scale=Vector3(.65,1.7,1.4)
+   if j%2==0:
+    box(world,Vector3(side*4.0,j*5.2+.1,-8),Vector3(1.2,.3,3.0),Color("68ad36"))
+    for k in range(4):
+     ball(world,Vector3(side*3.7,j*5.2-.4-k*.42,-8),.24,Color("438e32"))
+  tree(Vector3(side*5.5,73,-6),side+30)
+ box(world,Vector3(0,-.3,0),Vector3(7,.6,7),Color("68ad36"))
+ box(world,Vector3(0,33,-12),Vector3(2.0,68,.3),Color("39bde9"))
+ for i in range(13):
+  var side:=1 if i%2==1 else -1
+  var p:=Vector3(side*2.5,float(i)*5.4,-3.0+sin(i*.8)*.8) if i>0 else Vector3.ZERO
+  islands.append(p)
+  if i>0:
+   box(world,p-Vector3(0,.25,0),Vector3(2.8,.5,3.2),Color("9e693c"))
+   for j in range(5):
+    box(world,p+Vector3(0,.03,-1.2+j*.6),Vector3(2.8,.15,.55),Color("c18b50"))
+  if i==12:
+   cylinder(world,p+Vector3.UP*1.5,.07,3,Color.WHITE)
+   box(world,p+Vector3(.5,2.7,0),Vector3(1,.6,.08),Color("ffce45"))
+   continue
+  var next_side:=-side
+  var a:=Vector3(next_side*3.6,float(i+1)*5.4+2.1,-3.8)
+  var node:=Node3D.new()
+  world.add_child(node)
+  node.position=a
+  anchors.append(node)
+  bases.append(a)
+  var kind:=i%6
+  modes.append(kind)
+  var ring:=TorusMesh.new()
+  ring.inner_radius=.28
+  ring.outer_radius=.52
+  var r:=shape(node,ring,Vector3.ZERO,colors[kind])
+  r.rotation_degrees.z=90
+  ball(node,Vector3.ZERO,.18,Color("49d9ff"))
 func _unhandled_input(event):
  if paused or menu: return
  if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
@@ -405,6 +461,9 @@ func launch():
   flight_duration=.95+timing*.20
  start=hero.position
  target=islands[selected+1]+Vector3.UP*.8
+ if canyon:
+  flight_duration=1.0
+  flight_error*=.25
  clock=0
  beep(720)
  phase=3
@@ -476,7 +535,7 @@ func _physics_process(dt):
   cable.position=(a+b)*.5
   cable.scale=Vector3(1,a.distance_to(b),1)
   cable.quaternion=Quaternion(Vector3.UP,(a-b).normalized())
- var desired:=hero.position+Vector3(0.65,1.65,3.8)
+ var desired:=hero.position+Vector3(0.0,0.65,3.4) if canyon else hero.position+Vector3(0.65,1.65,3.8)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
  camera.look_at(hero.position+Vector3(0,0.65,-6))
  if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
