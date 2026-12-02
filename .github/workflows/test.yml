@@ -1,0 +1,28 @@
+name: Prototype test
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          sudo install /tmp/Godot_v4.6.1-stable_linux.x86_64 /usr/local/bin/godot
+      - run: |
+          set -o pipefail
+          godot --headless --editor --import --path . 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          mkdir -p review
+          timeout 60 xvfb-run -a godot --path . --rendering-method gl_compatibility --script test_game.gd 2>&1 | tee review/runtime.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' review/runtime.log
+          test -f review/playing.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prototype-review
+          path: |
+            review/
+            import.log
