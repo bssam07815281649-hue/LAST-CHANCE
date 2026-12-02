@@ -75,7 +75,7 @@ func terrain(parent:Node3D,p:Vector3,r:float,seed_id:int):
  var radii:=PackedFloat32Array()
  for j in range(n):
   radii.append(r*(1.0+.13*sin(j*TAU/n*3+seed_id)+.08*cos(j*TAU/n*5)))
- var heights: Array[float]=[-4.0-p.y,-2.6,-1.0,-.22,.02,.15]
+ var heights: Array[float]=[-17.0-p.y,-8.0,-3.0,-.22,.02,.15]
  var widths: Array[float]=[.86,.94,.88,1.0,1.025,.95]
  var palette: Array[Color]=[Color("9e8270"),Color("a28b79"),Color("ae8c70"),Color("6b9d40"),Color("68ad36")]
  for k in range(5):
@@ -110,10 +110,10 @@ func terrain(parent:Node3D,p:Vector3,r:float,seed_id:int):
   rock.scale=Vector3(1.2,1.5,.8)
   rock.rotation=Vector3(.2,a,.3)
 func tree(p:Vector3,seed_id:int):
- var trunk:=cylinder(world,p+Vector3.UP*.8,.18,1.6,Color("805c3e"))
+ var trunk:=cylinder(world,p+Vector3.UP*3.6,.55,7.2,Color("805c3e"))
  trunk.rotation.z=.12*sin(seed_id)
  for j in range(3):
-  var leaf:=ball(world,p+Vector3(sin(j*2.4)*.38,1.7+j*.25,cos(j*2.4)*.35),.65,Color("438e32").lightened(j*.045))
+  var leaf:=ball(world,p+Vector3(sin(j*2.4)*1.1,7.1+j*.65,cos(j*2.4)*1.1),1.9,Color("438e32").lightened(j*.045))
   leaf.scale=Vector3(1.1,1.15,.95)
 func _ready():
  var env:=WorldEnvironment.new()
@@ -137,7 +137,7 @@ func _ready():
  camera=Camera3D.new()
  add_child(camera)
  camera.current=true
- camera.fov=58
+ camera.fov=70
  var layer:=CanvasLayer.new()
  add_child(layer)
  hud=Label.new()
@@ -263,7 +263,7 @@ func build():
  age=0
  held=false
  paused=false
- water=box(world,Vector3(0,-4,-85),Vector3(180,.4,240),Color("26c7df"))
+ water=box(world,Vector3(0,-17,-100),Vector3(220,.4,300),Color("26c7df"))
  var shader:=Shader.new()
  shader.code="""shader_type spatial;
  render_mode cull_disabled;
@@ -289,15 +289,18 @@ func build():
   mountain.radial_segments=5
   shape(world,mountain,Vector3(-65+float(j%2)*130,2,-float(j)*14),Color("65b7cb"))
  for i in range(13):
-  var x:=sin(i*1.7+stage*.3)*5.5 if i>0 else 0.0
-  var p:=Vector3(x,float(i%3)*.7,-i*12.0)
+  var x:=sin(i*1.7+stage*.3)*2.2 if i>0 else 0.0
+  var p:=Vector3(x,float(i%3)*.7,-i*19.0)
   islands.append(p)
-  terrain(world,p,3.7+float(i%4)*.25,i+stage*17)
-  var foam:=TorusMesh.new()
-  foam.inner_radius=3.5+float(i%4)*.25
-  foam.outer_radius=4.05+float(i%4)*.25
-  var shore:=shape(world,foam,Vector3(p.x,-3.76,p.z),Color("d1f4ed"))
-  shore.scale.y=.035
+  for side in [-1,1]:
+   var flank:=p+Vector3(side*10.0,-1.0,1.5)
+   terrain(world,flank,5.5,i*31+side+stage*17)
+   tree(flank+Vector3(side*1.5,.15,0),i*3+side)
+  if i%2==0:
+   var fall:=box(world,p+Vector3(4.5,-7.5,-2.0),Vector3(1.5,15.0,.22),Color("39bde9"))
+   (fall.material_override as StandardMaterial3D).roughness=.3
+  terrain(world,p,6.0+float(i%4)*.35,i+stage*17)
+ 
   for j in range(5):
    var q:=p+Vector3(3.1*cos(j*.65),.45,3.1*sin(j*.65))
    cylinder(world,q,.12,.85,Color("98643d"))
@@ -308,7 +311,7 @@ func build():
    for j in range(5):
     box(world,p+Vector3(0,.2,-2.5-j*.42),Vector3(1.8,.15,.38),Color("c18b50"))
   for j in range(3):
-   tree(p+Vector3(-2.4+sin(j*2.0+i)*.7,.15,-1.8+j*.9),i*3+j)
+   tree(p+Vector3(-4.0+sin(j*2.0+i)*.7,.15,-2.8+j*2.0),i*3+j)
   for j in range(3):
    var flower:=ball(world,p+Vector3(2.0+j*.25,.25,1.5+sin(j)*.4),.12,Color("ffcb58"))
    flower.scale.y=.6
@@ -316,8 +319,8 @@ func build():
    cylinder(world,p+Vector3(0,1.5,0),.07,3,Color.WHITE)
    box(world,p+Vector3(.5,2.7,0),Vector3(1,.6,.08),Color("ffce45"))
    continue
-  var next_x:=sin((i+1)*1.7+stage*.3)*5.5
-  var a:=Vector3((x+next_x)*.5,p.y+4.3,p.z-6)
+  var next_x:=sin((i+1)*1.7+stage*.3)*2.2
+  var a:=Vector3((x+next_x)*.5,p.y+5.0,p.z-9.5)
   var node:=Node3D.new()
   world.add_child(node)
   node.position=a
@@ -353,11 +356,12 @@ func build():
  for side in [-1,1]:
   limbs.append(box(hero,Vector3(side*.16,-.38,0),Vector3(.18,.48,.2),Color("263e55")))
   limbs.append(box(hero,Vector3(side*.34,.15,0),Vector3(.16,.55,.17),Color("ffd3a0")))
- box(hero,Vector3(0,.42,.36),Vector3(.32,.14,.6),Color("ef5547"))
- cable=cylinder(world,Vector3.ZERO,.045,1,Color("ffe5a1"))
+ box(hero,Vector3(0,.2,.24),Vector3(.42,.52,.22),Color("ef5547"))
+ box(hero,Vector3(.37,.22,-.18),Vector3(.22,.22,.48),Color("344d78"))
+ cable=cylinder(world,Vector3.ZERO,.035,1,Color("49d9ff"))
  cable.visible=false
- camera.position=hero.position+Vector3(2.5,6.2,9.5)
- camera.look_at(hero.position+Vector3(0,1,-5))
+ camera.position=hero.position+Vector3(0.65,1.65,3.8)
+ camera.look_at(hero.position+Vector3(0,0.65,-6))
 func _unhandled_input(event):
  if paused or menu: return
  if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
@@ -387,7 +391,7 @@ func launch():
  if selected<0: return
  var k:=modes[selected]
  flight_error=Vector3.ZERO
- flight_duration=.72
+ flight_duration=1.0
  if phase==2 and k in [1,2,3,4]:
   var timing:=sin(clock*3.0) if k!=4 else sin(age*1.7)
   if timing<-.35:
@@ -398,7 +402,7 @@ func launch():
    perfect+=1
    coins+=2
   flight_error=Vector3((1.0-timing)*1.5,0,(1.0-timing)*1.1)
-  flight_duration=.65+timing*.16
+  flight_duration=.95+timing*.20
  start=hero.position
  target=islands[selected+1]+Vector3.UP*.8
  clock=0
@@ -467,14 +471,14 @@ func _physics_process(dt):
     break
  if phase==1 or phase==2:
   var a:=anchors[selected].position
-  var b:=hero.position+Vector3.UP*.3
+  var b:=hero.position+Vector3(.37,.22,-.38)
   cable.visible=true
   cable.position=(a+b)*.5
   cable.scale=Vector3(1,a.distance_to(b),1)
   cable.quaternion=Quaternion(Vector3.UP,(a-b).normalized())
- var desired:=hero.position+Vector3(2.5,6.2,9.5)
+ var desired:=hero.position+Vector3(0.65,1.65,3.8)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
- camera.look_at(hero.position+Vector3(0,1,-5))
+ camera.look_at(hero.position+Vector3(0,0.65,-6))
  if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
  progress.value=index
  status.text="STAGE %02d   |   %d / 12   |   %d" % [stage,index,coins]
