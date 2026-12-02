@@ -41,6 +41,8 @@ var selected:=-1
 var colors: Array[Color]=[Color("53ed82"),Color("ffad42"),Color("b784ff"),Color("ff6483"),Color("49d9ff"),Color("ffe15a")]
 var world: Node3D
 var canyon:=false
+var rope_length:=0.0
+var last_anchor:=Vector3.ZERO
 func shape(parent:Node3D, mesh:Mesh, pos:Vector3, color:Color)->MeshInstance3D:
  var m:=MeshInstance3D.new()
  m.mesh=mesh
@@ -369,11 +371,11 @@ func build_hero():
  box(hero,Vector3(.37,.22,-.18),Vector3(.22,.22,.48),Color("344d78"))
  cable=cylinder(world,Vector3.ZERO,.035,1,Color("49d9ff"))
  cable.visible=false
- camera.position=hero.position+(Vector3(0,0.65,3.4) if canyon else Vector3(0.65,1.65,3.8))
+ camera.position=hero.position+(Vector3(0,0.3,5.8) if canyon else Vector3(0.65,1.65,3.8))
  aim_camera()
 func aim_camera():
  if canyon:
-  camera.look_at(hero.position+Vector3(0,2.8,-5.5))
+  camera.look_at(hero.position+Vector3(0,3.8,-3.5))
  else:
   camera.look_at(hero.position+Vector3(0,.65,-6))
 func build_canyon():
@@ -403,8 +405,8 @@ func build_canyon():
    cylinder(world,p+Vector3.UP*1.5,.07,3,Color.WHITE)
    box(world,p+Vector3(.5,2.7,0),Vector3(1,.6,.08),Color("ffce45"))
    continue
-  var next_side:=-side
-  var a:=Vector3(next_side*3.6,float(i+1)*5.4+2.1,-3.8)
+  var next_side:=1 if i%2==0 else -1
+  var a:=Vector3(next_side*3.6,float(i+1)*5.4+3.0,-3.8)
   var node:=Node3D.new()
   world.add_child(node)
   node.position=a
@@ -416,7 +418,7 @@ func build_canyon():
   ring.inner_radius=.28
   ring.outer_radius=.52
   var r:=shape(node,ring,Vector3.ZERO,colors[kind])
-  r.rotation_degrees.z=90
+  r.rotation_degrees.x=90
   ball(node,Vector3.ZERO,.18,Color("49d9ff"))
 func _unhandled_input(event):
  if paused or menu: return
@@ -429,7 +431,7 @@ func _unhandled_input(event):
     stage+=1
     build()
     return
-   if phase==0:
+   if phase==0 or (phase==3 and canyon):
     attach()
   else:
    held=false
@@ -438,6 +440,18 @@ func _unhandled_input(event):
 func attach():
  if index>=anchors.size(): return
  selected=index
+ if canyon:
+  if phase==3 and selected+1<anchors.size() and hero.position.y>islands[index+1].y+1.0:
+   selected+=1
+  if hero.position.distance_to(anchors[selected].position)>12.0: return
+  rope_length=hero.position.distance_to(anchors[selected].position)
+  last_anchor=anchors[selected].position
+  if phase==0: velocity=Vector3(0,2,-2)
+  held=true
+  clock=0
+  phase=2
+  beep(480)
+  return
  beep(480)
  held=true
  start=hero.position
@@ -445,6 +459,12 @@ func attach():
  phase=1
 func launch():
  if selected<0: return
+ if canyon:
+  phase=3
+  clock=0
+  cable.visible=false
+  beep(720)
+  return
  var k:=modes[selected]
  flight_error=Vector3.ZERO
  flight_duration=1.0
@@ -492,6 +512,23 @@ func _physics_process(dt):
    phase=2
    clock=0
    if not held: launch()
+ elif phase==2 and canyon:
+  clock+=dt
+  var a:=anchors[selected].position
+  var radial:Vector3=(hero.position-a).normalized()
+  var pull:Vector3=(a-hero.position).normalized()
+  rope_length=maxf(2.1,rope_length-dt*4.5)
+  velocity+=Vector3(0,-9.8,0)*dt
+  velocity+=pull*dt*9.0
+  velocity-=radial*velocity.dot(radial)
+  var tangent:Vector3=Vector3.UP-radial*radial.dot(Vector3.UP)
+  velocity+=tangent*dt*15.0
+  velocity=velocity.limit_length(15.0)
+  hero.position+=velocity*dt
+  var offset:Vector3=hero.position-a
+  hero.position=a+offset.normalized()*rope_length
+  last_anchor=a
+  if not held: launch()
  elif phase==2:
   clock+=dt
   var a:=anchors[selected].position
@@ -509,6 +546,23 @@ func _physics_process(dt):
    cable.visible=false
   elif clock>2.5 or (k==0 and clock>.25):
    launch()
+ elif phase==3 and canyon:
+  clock+=dt
+  var previous_y:float=hero.position.y
+  velocity.y-=9.8*dt
+  hero.position+=velocity*dt
+  for j in range(index+1,islands.size()):
+   var p:Vector3=islands[j]+Vector3.UP*.8
+   if velocity.y<=0 and previous_y>=p.y and hero.position.y<=p.y and absf(hero.position.x-p.x)<1.35 and absf(hero.position.z-p.z)<1.5:
+    hero.position=p
+    velocity=Vector3.ZERO
+    coins+=j-index
+    index=j
+    phase=5 if index>=anchors.size() else 0
+    beep(920)
+    break
+  if phase==3 and (hero.position.y<islands[index].y-7 or absf(hero.position.x)>4.0 or clock>8):
+   phase=4
  elif phase==3:
   clock+=dt
   var t:=clampf(clock/flight_duration,0,1)
@@ -535,9 +589,9 @@ func _physics_process(dt):
   cable.position=(a+b)*.5
   cable.scale=Vector3(1,a.distance_to(b),1)
   cable.quaternion=Quaternion(Vector3.UP,(a-b).normalized())
- var desired:=hero.position+Vector3(0.0,0.65,3.4) if canyon else hero.position+Vector3(0.65,1.65,3.8)
+ var desired:=hero.position+Vector3(0.0,0.3,5.8) if canyon else hero.position+Vector3(0.65,1.65,3.8)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
- camera.look_at(hero.position+Vector3(0,0.65,-6))
+ aim_camera()
  if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
  progress.value=index
  status.text="STAGE %02d   |   %d / 12   |   %d" % [stage,index,coins]
@@ -545,6 +599,8 @@ func _physics_process(dt):
   status.text+="\n"+names[modes[index]]+"  •  HOLD"
  elif phase==2:
   status.text+="\nRELEASE  •  "+names[modes[selected]]
+ elif phase==3 and canyon:
+  status.text+="\nTAP TO GRAPPLE AGAIN"
  elif phase==4:
   status.text+="\nMISSED  •  TAP TO RETRY"
  elif phase==5:
