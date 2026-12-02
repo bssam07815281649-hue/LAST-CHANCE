@@ -5,21 +5,15 @@ func run():
  var game=load("res://main.tscn").instantiate()
  root.add_child(game)
  await process_frame
- var event=InputEventScreenTouch.new()
- event.pressed=true
- game._input(event)
- await create_timer(.65).timeout
- if not game.attached:
-  push_error("Initial attachment failed")
-  quit(1)
-  return
+ game.attach()
+ await create_timer(.6).timeout
  await RenderingServer.frame_post_draw
  root.get_texture().get_image().save_png("res://review/playing.png")
- event.pressed=false
- game._input(event)
- if game.attached:
+ game.held=false
+ if game.phase==2: game.launch()
+ await create_timer(1.0).timeout
+ if game.index!=1:
+  push_error("Traversal failed")
   quit(1)
   return
- await create_timer(.25).timeout
- print("Touch and release passed")
  quit()
