@@ -34,6 +34,7 @@ func _ready():
 	add_child(cam)
 	cam.current=true
 	cam.fov=61
+	cam.keep_aspect=Camera3D.KEEP_WIDTH
 	cam.near=.13
 	var env:=Environment.new()
 	env.background_mode=Environment.BG_SKY
@@ -110,7 +111,11 @@ func make_ui():
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(status)
-	status.position=Vector2(28,20)
+	status.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	status.offset_left=18
+	status.offset_right=-90
+	status.offset_top=20
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_constant_override("outline_size",5)
 	hud.add_child(marker)
 	marker.text="◇"
@@ -119,13 +124,20 @@ func make_ui():
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(pad)
 	pad.text="◎   MOVE"
-	pad.position=Vector2(35,457)
+	pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	pad.position+=Vector2(20,-100)
 	pad.add_theme_font_size_override("font_size",23)
 	pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var actions:=HBoxContainer.new()
+	var actions:=VBoxContainer.new()
+	actions.add_theme_constant_override("separation",10)
 	hud.add_child(actions)
 	actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.position-=Vector2(310,73)
+	actions.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	actions.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	actions.offset_left=-158
+	actions.offset_right=-18
+	actions.offset_top=-210
+	actions.offset_bottom=-24
 	button("JUMP",func():hero.jump_request=true,actions)
 	hook_button=button("HOOK",hook,actions)
 	button("LET GO",let_go,actions)
@@ -133,8 +145,12 @@ func make_ui():
 	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pause_button.position+=Vector2(-65,15)
 	canvas.add_child(panel)
-	panel.position=Vector2(40,78)
-	panel.custom_minimum_size.x=324
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical=Control.GROW_DIRECTION_BOTH
+	panel.offset_left=-220
+	panel.offset_right=220
+	panel.custom_minimum_size.x=0
 	panel.add_theme_stylebox_override("panel",style(Color("#15201eeb")))
 	panel.add_child(menu)
 	menu.add_theme_constant_override("separation",9)
@@ -154,6 +170,7 @@ func menu_page(kicker:String,heading:String):
 	var h:=Label.new()
 	h.text=heading
 	h.add_theme_font_size_override("font_size",35)
+	h.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	menu.add_child(h)
 
 func title():
@@ -291,7 +308,9 @@ func _physics_process(dt:float):
 	if candidate>=0:
 		var p:=ruins.rings[candidate]
 		marker.visible=not cam.is_position_behind(p)
-		marker.position=cam.unproject_position(p)-Vector2(12,22)
+		var screen_point:=cam.unproject_position(p)
+		var bounds:=get_viewport().get_visible_rect().size
+		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-235))
 	if x>75 and hero.is_on_floor():
 		phase="end"
 		menu_page("THE EASTERN SANCTUARY","Passage cleared")
