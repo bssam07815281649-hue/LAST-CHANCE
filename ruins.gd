@@ -5,6 +5,12 @@ var rng := RandomNumberGenerator.new()
 var static_root: Node3D
 var fractures: Array = []
 var falling_stone: Array = []
+signal impact(place:Vector3)
+var pillars:Array[Node3D]=[]
+var sockets:Array[MeshInstance3D]=[]
+var strain:Array[float]=[]
+var hazards:Array=[]
+var temple:Array=[]
 var rings: Array[Vector3] = []
 var stone := Color("#777064")
 var trim := Color("#ad9168")
@@ -81,9 +87,24 @@ func deck(x1:float,x2:float,z:float,w:float,y:float,weak:=false):
 		for j in 4:
 			var p:=Vector3((i+.5)*length/rows,-.23,(j-1.5)*w/4)
 			block(p,Vector3(length/rows-.035,.23,w/4-.035),stone.lightened(rng.randf_range(0,.16)))
+	if x1<9:
+		for side in [-1,1]:
+			for j in 2:
+				var post:=Vector3((j+.4)*length/2,.03,side*(w*.5-.15))
+				block(post,Vector3(.77,.21,.75),trim)
+				block(post+Vector3.UP*.21,Vector3(.5,.64,.52),basalt)
+				if j==0: block(post+Vector3(length*.25,.79,0),Vector3(length*.51,.20,.54),stone)
 	collider(Vector3(length/2,-1,0),Vector3(length,1,w),holder)
 	finish(holder)
-	if weak: fractures.append([holder,origin,0.0,false])
+	if weak:
+		var crack:=Node3D.new()
+		holder.add_child(crack)
+		for i in 10:
+			var seam_z:float=(i-4.5)*w/10
+			block(Vector3(length*.52+sin(i*1.8)*.21,.008,seam_z),Vector3(.19,.025,w*.12),basalt.darkened(.65))
+		finish(crack)
+		crack.hide()
+		fractures.append([holder,origin,0.0,false,crack])
 
 func crag(at:Vector3,r:float,h:float,col:Color):
 	var ringset: Array=[]
@@ -119,12 +140,15 @@ func arch(at:Vector3,r:float,depth:float):
 func build():
 	rng.seed=47391
 	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
-	deck(-10,9,0,6,0)
-	deck(19,28,-1,5,-.35)
+	deck(-10,-3,0,6,0,true)
+	deck(-3,3,0,6,0,true)
+	deck(3,9,0,6,0,true)
+	deck(19,28,-1,5,-.35,true)
 	deck(47,55,1,6,-4.8)
 	deck(55,61,1,5,-4.8,true)
 	deck(61,67,1,4.5,-4.8,true)
-	deck(67,79,1,7,-4.8)
+	deck(67,69,1,5,-4.8,true)
+	deck(72,79,1,7,-4.8)
 	# The gallery sheds a shaft and its capstones into the ravine.
 	for i in 7:
 		var pivot:=Node3D.new()
@@ -148,15 +172,24 @@ func build():
 		if x>=72: column(Vector3(x,-4.8,4.2),7.6,.62)
 	for x in [-2,74.5]:
 		block(Vector3(x,3.2 if x>40 else 7,-3.8),Vector3(9,1.0,2.2),stone)
+	finish(self)
 	for x in [13,34,43]:
 		var z:float=-.6 if x!=43 else .7
 		var y:float=6.8 if x!=34 else 7.4
-		column(Vector3(x,-23,-5.2),y+23,.88)
-		block(Vector3(x,y+.3,-2.7),Vector3(1.7,.7,6.3),basalt)
+		var pivot:=Node3D.new()
+		add_child(pivot)
+		pivot.position=Vector3(x,-23,-5.2)
+		pillars.append(pivot)
+		strain.append(-1)
+		column(Vector3.ZERO,y+23,.88)
+		block(Vector3(0,y+23.3,2.5),Vector3(1.7,.7,6.3),basalt)
+		finish(pivot)
 		rings.append(Vector3(x,y-.48,z))
 	# A vaulted aqueduct crosses the far ravine, beyond the playable causeway.
 	for span in 7:
 		var sx:float=span*10.0-14
+		var span_root:=Node3D.new()
+		add_child(span_root)
 		for layer in 3:
 			block(Vector3(sx,3+layer*.48,-19),Vector3(3.6-layer*.2,.48,3.8-layer*.16),basalt)
 		column(Vector3(sx,-18,-19),21,1.35)
@@ -164,12 +197,16 @@ func build():
 		block(Vector3(sx+5,9.95,-19),Vector3(10.1,.58,3.8),stone)
 		if span%3!=1:
 			block(Vector3(sx+2,10.54,-19),Vector3(3.9,.52,.7),trim)
-	for side in [-1,1]:
-		for j in 6:
-			var x:float=-8+j*2.85
-			block(Vector3(x,.03,side*2.85),Vector3(.77,.21,.75),trim)
-			block(Vector3(x,.24,side*2.85),Vector3(.5,.64,.52),basalt)
-			if j<3: block(Vector3(x+1.42,.82,side*2.85),Vector3(2.94,.20,.54),stone)
+		finish(span_root)
+		temple.append([span_root,sx,0.0])
+	for i in 4:
+		var rock:=Node3D.new()
+		add_child(rock)
+		var at:=Vector3(30+i*4.2,10+i%2,-.9 if i%2==0 else 1.35)
+		rock.position=at
+		crag(Vector3.ZERO,.67,1.05,stone)
+		finish(rock)
+		hazards.append([rock,at,0.0])
 	for i in 45:
 		var x:=rng.randf_range(-110,160)
 		var z:=rng.randf_range(-96,-22)
@@ -197,17 +234,50 @@ func build():
 		metal.albedo_color=Color("#ffd173")
 		metal.metallic=.55
 		ring.material_override=metal
-		add_child(ring)
+		var pivot:=pillars[sockets.size()]
+		pivot.add_child(ring)
+		ring.global_position=p
+		sockets.append(ring)
 
-func collapse(x:float,dt:float)->bool:
+func used(i:int):
+	if strain[i]<0: strain[i]=0.0
+
+func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
+	var x:=pos.x
+	for i in pillars.size():
+		if strain[i]<0: continue
+		var old:=strain[i]
+		strain[i]=minf(3,strain[i]+dt)
+		var age:=maxf(0,strain[i]-.23)
+		pillars[i].rotation.z=-minf(.75,age*age*.045)
+		rings[i]=sockets[i].global_position
+		if old<1.75 and strain[i]>=1.75:
+			sockets[i].hide()
+			impact.emit(rings[i])
+	for h in hazards:
+		if x<h[1].x-10.5 and h[2]==0: continue
+		h[2]=minf(3,h[2]+dt)
+		h[0].position=h[1]+Vector3(0,-13*h[2]*h[2],0)
+		h[0].rotation.z=h[2]*2.8
+	for i in temple.size():
+		var f:Array=temple[i]
+		if x<47+(temple.size()-1-i)*1.1 and f[2]==0: continue
+		var old:float=f[2]
+		f[2]=minf(3,f[2]+dt)
+		f[0].position=Vector3(0,-2.4*f[2]*f[2],f[2]*.3)
+		f[0].rotation.x=.055*f[2]
+		if old<.4 and f[2]>=.4: impact.emit(Vector3(f[1],7,-19))
 	var sound:=false
 	for f in fractures:
-		if not f[3] and x>=f[1].x+1:
+		var near_surface:=grounded and absf(pos.y-f[1].y)<.6
+		if not f[3] and x>=f[1].x+.25 and x<f[1].x+9 and near_surface:
 			f[3]=true
+			f[4].show()
+			impact.emit(pos)
 			sound=true
 		if f[3]:
 			f[2]=minf(3,f[2]+dt)
-			var t:float=maxf(0,f[2]-.65)
+			var t:float=maxf(0,f[2]-(1.55 if f[1].x==19 else .78))
 			f[0].position=f[1]+Vector3(0,-6*t*t,0)
 			f[0].rotation.z=-t*.39
 	for f in falling_stone:
@@ -220,12 +290,25 @@ func collapse(x:float,dt:float)->bool:
 	return sound
 
 func reset_bridge():
+	for i in pillars.size():
+		pillars[i].rotation=Vector3.ZERO
+		sockets[i].show()
+		rings[i]=sockets[i].global_position
+		strain[i]=-1
+	for f in temple:
+		f[0].transform=Transform3D.IDENTITY
+		f[2]=0.0
+	for h in hazards:
+		h[0].position=h[1]
+		h[0].rotation=Vector3.ZERO
+		h[2]=0.0
 	for f in falling_stone:
 		f[2]=0.0
 		f[0].position=f[1]
 		f[0].rotation=Vector3.ZERO
 	for f in fractures:
 		f[2]=0.0
+		f[4].hide()
 		f[3]=false
 		f[0].position=f[1]
 		f[0].rotation=Vector3.ZERO

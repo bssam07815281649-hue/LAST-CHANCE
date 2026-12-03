@@ -21,7 +21,15 @@ var candidate:=-1
 var sound:=AudioStreamPlayer.new()
 var ambience:=AudioStreamPlayer.new()
 var music:=AudioStreamPlayer.new()
-var watch:=0.0
+var bursts:=preload("res://bursts.gd").new()
+var attached:=-1
+var shake:=0.0
+var slow:=0.0
+var departure_pending:=true
+var clock:=0.0
+var previous_x:=-5.0
+var feedback:=true
+var tension:=AudioStreamPlayer.new()
 var camera_initialized:=false
 var zones:=[Vector3(-4,3.2,7.6),Vector3(-1.5,4.0,11),Vector3(-3.2,3.5,7.8),Vector3(-.5,4.6,12.5),Vector3(-5,3.2,7.4)]
 const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,-1),Vector3(50,-4.65,1)]
@@ -30,6 +38,9 @@ func _ready():
 	settings.load("user://sundering.cfg")
 	add_child(ruins)
 	ruins.build()
+	add_child(bursts)
+	ruins.impact.connect(impact)
+	feedback=settings.get_value("options","haptics",true)
 	add_child(hero)
 	add_child(cam)
 	cam.current=true
@@ -58,7 +69,10 @@ func _ready():
 	sun.light_energy=.98
 	sun.directional_shadow_max_distance=47
 	sun.shadow_enabled=settings.get_value("options","shadows",true)
-	for player in [sound,ambience,music]: add_child(player)
+	for player in [sound,ambience,music,tension]: add_child(player)
+	tension.stream=preload("res://danger.gd").drums()
+	tension.volume_db=-42
+	tension.play()
 	ambience.stream=preload("res://art/wind.ogg")
 	music.stream=preload("res://art/score.ogg")
 	for player in [ambience,music]:
@@ -69,6 +83,12 @@ func _ready():
 	hero.position=SPAWNS[0]
 	camera_step(1)
 	title()
+
+func impact(at:Vector3):
+	bursts.burst(at)
+	cue(preload("res://art/fracture.ogg"))
+	shake=maxf(shake,.24 if at.distance_to(hero.position)<12 else .10)
+	if feedback and OS.has_feature("android"): Input.vibrate_handheld(32)
 
 func write_setting(section:String,key:String,value:Variant):
 	settings.set_value(section,key,value)
@@ -156,6 +176,9 @@ func make_ui():
 	menu.add_theme_constant_override("separation",9)
 
 func menu_page(kicker:String,heading:String):
+	tension.volume_db=-42
+	slow=0
+	Engine.time_scale=1
 	stick_id=-1
 	stick=Vector2.ZERO
 	for c in menu.get_children():
@@ -190,6 +213,18 @@ func begin(id:int):
 func respawn():
 	ruins.reset_bridge()
 	hero.release()
+	attached=-1
+	hero.ledge=null
+	hero.grip_lock=0
+	hero.was_grounded=false
+	hero.stagger=0
+	hero.roll_time=0
+	hero.climb_time=0
+	slow=0
+	shake=0
+	Engine.time_scale=1
+	departure_pending=true
+	previous_x=SPAWNS[checkpoint].x
 	hero.position=SPAWNS[checkpoint]
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
@@ -204,6 +239,7 @@ func resume():
 func pause_game():
 	if phase!="play": return
 	phase="pause"
+	Engine.time_scale=1
 	menu_page("CHAPTER I","Paused")
 	button("Resume",resume,menu)
 	button("Return to checkpoint",func():respawn();resume(),menu)
@@ -221,6 +257,10 @@ func options():
 		volume(on)
 		write_setting("options","audio",on)
 		options(),menu)
+	button("Vibration   "+("On" if feedback else "Off"),func():
+		feedback=not feedback
+		write_setting("options","haptics",feedback)
+		options(),menu)
 	button("Back",func():
 		if phase=="pause":
 			phase="play"
@@ -233,7 +273,10 @@ func let_go():
 func hook():
 	if phase!="play": return
 	if candidate>=0:
-		hero.attach(ruins.rings[candidate])
+		attached=candidate
+		ruins.used(attached)
+		hero.attach(ruins.rings[attached])
+		bursts.burst(hero.target,true)
 		cue(preload("res://art/latch.ogg"))
 	elif hero.tether: hero.release()
 
@@ -264,27 +307,57 @@ func camera_step(dt:float):
 		var limit:float=[6,19,27,49][i]
 		offset=offset.lerp(zones[i+1],smoothstep(limit-2,limit+2,p.x))
 	var focus:=p+Vector3(1.35,1.65,0)
+	var attention:=p+Vector3(3,2,0)
+	if hero.tether: attention=hero.target
+	if candidate>=0 and candidate<ruins.rings.size():
+		attention=ruins.rings[candidate]
+	focus=focus.lerp(attention,.35)
+	var wide:=smoothstep(43,49,p.x)*(1-smoothstep(59,65,p.x))
+	var close:=smoothstep(62,68,p.x)*(1-smoothstep(71,75,p.x))
+	offset+=Vector3(8*wide,2*wide,4*wide)
+	offset=offset.lerp(Vector3(-6,2.5,6.5),close)
+	offset.z=maxf(offset.z,absf(attention.x-p.x)*1.05)
 	var desired:=p+offset
 	var query:=PhysicsRayQueryParameters3D.create(focus,desired)
 	query.exclude=[hero.get_rid()]
 	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty(): desired=hit.position+hit.normal*.26
 	cam.position=cam.position.lerp(desired,1-exp(-6*dt)) if camera_initialized else desired
-	cam.look_at(focus)
+	cam.fov=lerpf(cam.fov,55.0 if slow>0 else 61.0,1-exp(-7*dt))
+	cam.look_at(focus+Vector3(sin(clock*81),cos(clock*72),0)*shake*.5)
+	if candidate>=0:
+		var local:=cam.to_local(ruins.rings[candidate])
+		if local.z<-.1:
+			var fit:=rad_to_deg(2*atan(absf(local.x)/(-local.z*.86)))
+			cam.fov=maxf(cam.fov,minf(92,fit))
 	camera_initialized=true
 
 func _physics_process(dt:float):
 	if phase!="play": return
 	var keys:=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 	hero.direction=(stick+keys).limit_length()
+	clock+=dt
+	shake=move_toward(shake,0,dt*.8)
+	slow=maxf(0,slow-dt)
+	Engine.time_scale=.66 if slow>0 else 1.0
+	if hero.direction.length()>.08 or hero.jump_request or hero.tether: departure_pending=false
+	ruins.collapse(hero.position,hero.is_on_floor() and not departure_pending,dt)
+	if hero.tether and attached>=0:
+		hero.target=ruins.rings[attached]
+		if ruins.strain[attached]>=1.75: hero.release()
 	hero.advance(dt)
+	for h in ruins.hazards:
+		if h[2]>0 and h[0].position.distance_to(hero.chest())<1.18 and hero.stagger<=0:
+			hero.velocity.z+=3.4 if hero.position.z>=h[0].position.z else -3.4
+			hero.stagger=.48
+			impact(hero.chest())
 	var x:=hero.position.x
 	candidate=-1
 	var best:=-INF
 	for i in ruins.rings.size():
 		var p:=ruins.rings[i]
 		var v:=p-hero.chest()
-		if v.length()>13 or (hero.tether and p==hero.target): continue
+		if ruins.strain[i]>=1.75 or v.length()>13 or (hero.tether and i==attached): continue
 		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
 		if aim.length()<.2: aim=Vector3.RIGHT
 		var score:=v.normalized().dot(aim)-v.length()*.027
@@ -292,7 +365,13 @@ func _physics_process(dt:float):
 		if score>best:
 			best=score
 			candidate=i
-	if ruins.collapse(x,dt): cue(preload("res://art/fracture.ogg"))
+	if (previous_x<8 and x>=8) or (previous_x<68 and x>=68): slow=.20
+	previous_x=x
+	var danger:=hero.tether or (x>1 and x<72)
+	tension.volume_db=move_toward(tension.volume_db,-4 if danger else -42,dt*30)
+	music.volume_db=move_toward(music.volume_db,2.0 if danger else -8.0,dt*9)
+	music.pitch_scale=move_toward(music.pitch_scale,1.12 if danger else .96,dt*.35)
+	ambience.volume_db=clampf(-9-hero.velocity.y*.65,-12,3)
 	if hero.is_on_floor():
 		var next:=2 if x>=48 else (1 if x>=20 else 0)
 		if next>checkpoint:
@@ -303,6 +382,10 @@ func _physics_process(dt:float):
 	status.text=["THE WEST CAUSEWAY","THE BROKEN SPAN","THE FALLING GALLERY"][checkpoint]
 	if x<8: status.text+="\nRun to the edge · Jump, then hook the brass ring"
 	elif hero.tether: status.text+="\nSteer to swing · Hook to transfer · Let go to launch"
+	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
+	elif x>64 and x<71: status.text="LAST SPAN · Jump the breach"
+	elif x>=19 and x<28: status.text="STONE IS GIVING WAY · Run and jump"
+	elif hero.tether and ruins.strain[attached]>1: status.text="ANCHOR BREAKING · Transfer or release"
 	hook_button.text="TRANSFER" if hero.tether and candidate>=0 else "HOOK"
 	marker.visible=candidate>=0
 	if candidate>=0:
@@ -312,10 +395,12 @@ func _physics_process(dt:float):
 		var bounds:=get_viewport().get_visible_rect().size
 		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-235))
 	if x>75 and hero.is_on_floor():
+		Engine.time_scale=1
 		phase="end"
 		menu_page("THE EASTERN SANCTUARY","Passage cleared")
 		button("Play again",func():begin(0),menu)
 		button("Main menu",title,menu)
 
 func _exit_tree():
-	for player in [sound,ambience,music]: player.stop()
+	Engine.time_scale=1
+	for player in [sound,ambience,music,tension]: player.stop()

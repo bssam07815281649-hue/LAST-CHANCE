@@ -12,6 +12,12 @@ var anim:AnimationPlayer
 var line:=MeshInstance3D.new()
 var landing:=0.0
 var flight:=0.0
+var ledge:Node3D
+var grip:=Vector3.ZERO
+var climb_time:=0.0
+var roll_time:=0.0
+var stagger:=0.0
+var grip_lock:=0.0
 var was_grounded:=false
 
 func _ready():
@@ -51,6 +57,7 @@ func chest()->Vector3:
 	return global_position+Vector3.UP*1.15
 
 func attach(p:Vector3):
+	ledge=null
 	target=p
 	length=maxf(1.6,chest().distance_to(p))
 	tether=true
@@ -63,10 +70,29 @@ func release():
 
 func advance(dt:float):
 	var drive:=Vector3(direction.x,0,direction.y)
+	grip_lock=maxf(0,grip_lock-dt)
+	if is_instance_valid(ledge):
+		var edge:=ledge.to_global(grip)
+		if direction.x<-.4 or ledge.global_basis.y.y<.72:
+			ledge=null
+			grip_lock=.3
+		elif jump_request:
+			ledge=null
+			jump_request=false
+			velocity=Vector3(3.8,7.7,0)
+			climb_time=.32
+			grip_lock=.4
+		else:
+			global_position=edge-Vector3(.39,1.23,0)
+			velocity=Vector3.ZERO
+			if anim.current_animation!="Spellcast_Raise": anim.play("Spellcast_Raise",.1)
+			return
 	var grounded:=is_on_floor()
-	var speed:=drive.length()
+	stagger=maxf(0,stagger-dt)
 	if grounded and not tether:
-		var desired:=drive*8.4
+		var desired:=drive*(5.2 if stagger>0 else 8.4)
+		var normal:=get_floor_normal()
+		if normal.y<.995: desired+=Vector3.DOWN.slide(normal)*15
 		velocity.x=move_toward(velocity.x,desired.x,33*dt)
 		velocity.z=move_toward(velocity.z,desired.z,33*dt)
 	else:
@@ -79,7 +105,21 @@ func advance(dt:float):
 		var delta_pos:=chest()+velocity*dt-target
 		if delta_pos.length()>length:
 			velocity=(target+delta_pos.normalized()*length-chest())/dt
+	var descent:=velocity.y
 	move_and_slide()
+	if not tether and not is_on_floor() and descent<-.8 and direction.x>.1 and grip_lock<=0:
+		var probe:=position+Vector3(.49,1.60,0)
+		var ray:=PhysicsRayQueryParameters3D.create(probe,probe-Vector3.UP*.92)
+		ray.exclude=[get_rid()]
+		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty() and hit.normal.y>.82:
+			ledge=hit.collider
+			grip=ledge.to_local(hit.position)
+	if not was_grounded and is_on_floor() and descent < -8: roll_time=.34
+	roll_time=maxf(0,roll_time-dt)
+	climb_time=maxf(0,climb_time-dt)
+	avatar.rotation.x=TAU*(1-roll_time/.34) if roll_time>0 else -.28*climb_time/.32
+	avatar.position.y=sin(PI*roll_time/.34)*.65
 	var flat:=Vector2(velocity.x,velocity.z)
 	if flat.length()>.25:
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(flat.x,flat.y),1-exp(-10*dt))
@@ -108,7 +148,7 @@ func advance(dt:float):
 		line.global_basis=Basis(side,axis*maxf(.01,dist*(1-flight/.101)),side.cross(axis))
 	else:
 		skeleton.clear_bones_global_pose_override()
-		avatar.rotation.z=lerpf(avatar.rotation.z,0,.2)
+		avatar.rotation.z=lerpf(avatar.rotation.z,sin(stagger*25)*stagger,.2)
 		if not is_on_floor(): clip="Jump_Start" if velocity.y>2 else "Jump_Idle"
 		elif not was_grounded: landing=.13
 		if is_on_floor():
