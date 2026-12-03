@@ -128,19 +128,20 @@ func _ready():
  var env:=WorldEnvironment.new()
  var e:=Environment.new()
  e.background_mode=Environment.BG_COLOR
- e.background_color=Color("a8e3ef")
+ e.background_color=Color("172329")
  e.fog_enabled=true
  e.fog_light_color=Color("a8e3ef")
  e.fog_density=.003
  e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  e.ambient_light_color=Color("dce8ed")
- e.ambient_light_energy=.30
+ e.ambient_light_energy=.38
  env.environment=e
  add_child(env)
  var sun:=DirectionalLight3D.new()
  sun.rotation_degrees=Vector3(-55,-35,0)
  sun.shadow_enabled=true
- sun.light_energy=.65
+ sun.light_color=Color("c0d9ed")
+ sun.light_energy=.45
  sun.directional_shadow_max_distance=65
  add_child(sun)
  camera=Camera3D.new()
@@ -162,7 +163,7 @@ func _ready():
  panel.offset_top=18
  panel.offset_bottom=105
  var style:=StyleBoxFlat.new()
- style.bg_color=Color(.04,.17,.22,.86)
+ style.bg_color=Color(.06,.08,.09,.86)
  style.set_corner_radius_all(18)
  panel.add_theme_stylebox_override("panel",style)
  var stack:=VBoxContainer.new()
@@ -273,109 +274,77 @@ func build():
  age=0
  held=false
  paused=false
- water=box(world,Vector3(0,-17,-100),Vector3(220,.4,300),Color("26c7df"))
- var shader:=Shader.new()
- shader.code="""shader_type spatial;
- render_mode cull_disabled;
- varying vec3 wp;
- void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
- void fragment(){
- vec2 p=wp.xz*.65;
- float a=sin(p.x*2.1+sin(p.y*1.7+TIME*.6)*1.8);
- float b=sin(p.y*2.4+sin(p.x*1.3-TIME*.45)*1.5);
- float foam=pow(1.0-abs(a*b),15.0);
- float waves=sin(p.x*.6+p.y*.7+TIME*.8)*.5+.5;
- ALBEDO=mix(vec3(.015,.27,.48),vec3(.035,.53,.66),waves)+foam*.07;
- ROUGHNESS=.38;
- }"""
- var wm:=ShaderMaterial.new()
- wm.shader=shader
- water.material_override=wm
- for j in range(15):
-  var mountain:=CylinderMesh.new()
-  mountain.top_radius=0.0
-  mountain.bottom_radius=10.0+float(j%4)*3.0
-  mountain.height=18.0+float(j%5)*4.0
-  mountain.radial_segments=5
-  shape(world,mountain,Vector3(-65+float(j%2)*130,2,-float(j)*14),Color("65b7cb"))
- if canyon:
-  build_canyon()
- else:
-  build_islands()
+ build_ruins()
  build_hero()
-func build_islands():
+func stone(p:Vector3,size:Vector3,col:Color):
+ var rock:=ball(world,p,1.0,col)
+ rock.scale=size
+ rock.rotation=Vector3(sin(p.x)*.3,sin(p.z)*.5,cos(p.y)*.3)
+func build_ruins():
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=stage*71
  for i in range(13):
-  var x:=sin(i*1.7+stage*.3)*2.2 if i>0 else 0.0
-  var p:=Vector3(x,float(i%3)*.7,-i*19.0)
+  var p:=Vector3(sin(i*1.7)*3.5,float(i%3)*.6,-i*13.0)
   islands.append(p)
+  box(world,p-Vector3(0,.65,0),Vector3(8,1.3,7),Color("55544d"))
+  for x in range(4):
+   for z in range(3):
+    var tile:=box(world,p+Vector3(x*1.85-2.8,.04,z*2.1-2.1),Vector3(1.78,.15,2.02),Color("777268").darkened(rng.randf_range(0,.22)))
+    tile.rotation.y=rng.randf_range(-.035,.035)
   for side in [-1,1]:
-   var flank:=p+Vector3(side*10.0,-1.0,1.5)
-   terrain(world,flank,5.5,i*31+side+stage*17)
-   tree(flank+Vector3(side*1.5,.15,0),i*3+side)
-  if i%2==0:
-   var fall:=box(world,p+Vector3(4.5,-7.5,-2.0),Vector3(1.5,15.0,.22),Color("39bde9"))
-   (fall.material_override as StandardMaterial3D).roughness=.3
-  terrain(world,p,6.0+float(i%4)*.35,i+stage*17)
- 
-  for j in range(5):
-   var q:=p+Vector3(3.1*cos(j*.65),.45,3.1*sin(j*.65))
-   cylinder(world,q,.12,.85,Color("98643d"))
-  for j in range(3):
-   var q:=p+Vector3(-1.7+j*.65,.27,1.8)
-   ball(world,q,.16,Color("ffe36a"))
-  if i%3==0:
+   for j in range(4):
+    stone(p+Vector3(side*(8.0+rng.randf()),j*4.0-3,-1),Vector3(3.8,3.5,7.0),Color("343b3d").lightened(rng.randf_range(0,.12)))
    for j in range(5):
-    box(world,p+Vector3(0,.2,-2.5-j*.42),Vector3(1.8,.15,.38),Color("c18b50"))
-  for j in range(3):
-   tree(p+Vector3(-4.0+sin(j*2.0+i)*.7,.15,-2.8+j*2.0),i*3+j)
-  for j in range(3):
-   var flower:=ball(world,p+Vector3(2.0+j*.25,.25,1.5+sin(j)*.4),.12,Color("ffcb58"))
-   flower.scale.y=.6
+    box(world,p+Vector3(side*5.8,j*1.5,-3),Vector3(1.5,1.43,1.7),Color("605a50").darkened(j*.035))
+   for j in range(4):
+    var root:=cylinder(world,p+Vector3(side*6.3,5.0-j*2.0,-2+sin(j)*1.5),.26-j*.035,3.1,Color("514031"))
+    root.rotation.z=side*sin(j*1.3)*.65
+    root.rotation.x=sin(j)*.5
+  stone(p+Vector3(-3,12,-2),Vector3(7,2.5,6),Color("343638"))
+  stone(p+Vector3(5,13,-3),Vector3(6,3,7),Color("41413d"))
+  for j in range(5):
+   stone(p+Vector3(rng.randf_range(-3.5,3.5),-.8,rng.randf_range(-3,3)),Vector3(.8,1.1,.7),Color("504e48"))
   if i==12:
-   cylinder(world,p+Vector3(0,1.5,0),.07,3,Color.WHITE)
-   box(world,p+Vector3(.5,2.7,0),Vector3(1,.6,.08),Color("ffce45"))
+   box(world,p+Vector3(0,1.5,-2),Vector3(2,3,.4),Color("cba55c"))
    continue
-  var next_x:=sin((i+1)*1.7+stage*.3)*2.2
-  var a:=Vector3((x+next_x)*.5+(3.0 if i%2==0 else -3.0),p.y+5.0,p.z-9.5)
+  var a:=p+Vector3(3.0 if i%2==0 else -3.0,5.4,-6.5)
   var node:=Node3D.new()
   world.add_child(node)
   node.position=a
   anchors.append(node)
   bases.append(a)
-  var kind:=(i+stage-1)%6
-  modes.append(kind)
+  modes.append(0)
   var ring:=TorusMesh.new()
   ring.inner_radius=.32
-  ring.outer_radius=.55
-  var r:=shape(node,ring,Vector3.ZERO,colors[kind])
+  ring.outer_radius=.53
+  var r:=shape(node,ring,Vector3.ZERO,Color("e6b45a"))
   r.rotation_degrees.x=90
   var mat:=r.material_override as StandardMaterial3D
   mat.emission_enabled=true
-  mat.emission=colors[kind]
-  mat.emission_energy_multiplier=.4
-  ball(node,Vector3.ZERO,.18,Color.WHITE)
-  if i%3==2:
-   var hazard:=Node3D.new()
-   world.add_child(hazard)
-   hazard.position=p+Vector3(0,1.4,-2.5)
-   for j in range(4):
-    var blade:=box(hazard,Vector3.ZERO,Vector3(.18,.22,3.4),Color("e45b49"))
-    blade.rotation.y=j*PI/4
-   hazards.append(hazard)
-  if kind==4:
-   box(world,a,Vector3(4,.12,.12),Color("648998"))
+  mat.emission=Color("ffbf52")
+  mat.emission_energy_multiplier=.8
+  var core:=ball(node,Vector3.ZERO,.19,Color("fff0b4"))
+  (core.material_override as StandardMaterial3D).shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  cylinder(world,a+Vector3.UP*3.5,.065,7,Color("756044"))
+  if i%2==0:
+   var lamp:=OmniLight3D.new()
+   lamp.light_color=Color("ffc178")
+   lamp.light_energy=1.5
+   lamp.omni_range=10
+   world.add_child(lamp)
+   lamp.position=a
 func build_hero():
  hero=Node3D.new()
  world.add_child(hero)
  hero.position=islands[0]+Vector3.UP*.8
  ball(hero,Vector3(0,.65,0),.28,Color("ffd3a0"))
- box(hero,Vector3(0,.16,0),Vector3(.46,.65,.3),Color("285c91"))
+ box(hero,Vector3(0,.16,0),Vector3(.46,.65,.3),Color("65513c"))
  for side in [-1,1]:
-  limbs.append(box(hero,Vector3(side*.16,-.38,0),Vector3(.18,.48,.2),Color("263e55")))
+  limbs.append(box(hero,Vector3(side*.16,-.38,0),Vector3(.18,.48,.2),Color("343330")))
   limbs.append(box(hero,Vector3(side*.34,.15,0),Vector3(.16,.55,.17),Color("ffd3a0")))
- box(hero,Vector3(0,.2,.24),Vector3(.42,.52,.22),Color("ef5547"))
- box(hero,Vector3(.37,.22,-.18),Vector3(.22,.22,.48),Color("344d78"))
- cable=cylinder(world,Vector3.ZERO,.035,1,Color("49d9ff"))
+ box(hero,Vector3(0,.2,.24),Vector3(.42,.52,.22),Color("80503b"))
+ box(hero,Vector3(.37,.22,-.18),Vector3(.22,.22,.48),Color("9a8053"))
+ cable=cylinder(world,Vector3.ZERO,.035,1,Color("e8bb65"))
  cable.visible=false
  var cone:=CylinderMesh.new()
  cone.top_radius=0
@@ -393,7 +362,7 @@ func build_hero():
  camera.position=hero.position+(Vector3(0,0.3,5.8) if canyon else Vector3(0.65,1.65,3.8))
  aim_camera()
 func aim_camera():
- camera.look_at(hero.position+Vector3(0,1.1,0)+(aim_dir*.9 if phase==2 else Vector3.ZERO))
+ camera.look_at(hero.position+Vector3(0,1.4,0)+(aim_dir*.9 if phase==2 else Vector3.ZERO))
 func build_canyon():
  for side in [-1,1]:
   for j in range(15):
@@ -516,7 +485,7 @@ func _physics_process(dt):
   hero.position+=velocity*dt
   for j in range(index+1,islands.size()):
    var p:=islands[j]+Vector3.UP*.8
-   var radius:=1.4 if canyon else 5.2
+   var radius:=3.2
    if velocity.y<=0 and previous_y>=p.y and hero.position.y<=p.y and Vector2(hero.position.x-p.x,hero.position.z-p.z).length()<radius:
     hero.position=p
     hero.rotation=Vector3.ZERO
@@ -551,7 +520,7 @@ func _physics_process(dt):
  if phase==2:
   aim_arrow.position=hero.position+aim_dir*1.35
   aim_arrow.quaternion=Quaternion(Vector3.UP,aim_dir)
- var desired:=hero.position+Vector3(3.5,1.2,5.0)
+ var desired:=hero.position+Vector3(4.8,1.6,5.8)
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
  aim_camera()
  if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
