@@ -1,12 +1,31 @@
 config_version=5
+
 [application]
 config/name="LAST CHANCE"
+config/description="An offline grappling adventure with six mountain trails."
+config/version="0.2.0"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/icon="res://climb_icon.svg"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.28, 0.42, 0.33, 1)
 run/main_scene="res://main.tscn"
+config/quit_on_go_back=false
+
 [display]
 window/size/viewport_width=540
 window/size/viewport_height=960
+window/size/window_width_override=432
+window/size/window_height_override=768
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 window/handheld/orientation=1
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+pointing/emulate_touch_from_mouse=false
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/vram_compression/import_etc2_astc=true
