@@ -127,8 +127,15 @@ func tree(p:Vector3,seed_id:int):
 func _ready():
  var env:=WorldEnvironment.new()
  var e:=Environment.new()
- e.background_mode=Environment.BG_COLOR
- e.background_color=Color("172329")
+ e.background_mode=Environment.BG_SKY
+ var sky:=Sky.new()
+ var sky_mat:=ProceduralSkyMaterial.new()
+ sky_mat.sky_top_color=Color("486e88")
+ sky_mat.sky_horizon_color=Color("e8b77e")
+ sky_mat.ground_horizon_color=Color("a4b6ad")
+ sky_mat.ground_bottom_color=Color("364e49")
+ sky.sky_material=sky_mat
+ e.sky=sky
  e.fog_enabled=true
  e.fog_light_color=Color("a8e3ef")
  e.fog_density=.003
@@ -138,9 +145,9 @@ func _ready():
  env.environment=e
  add_child(env)
  var sun:=DirectionalLight3D.new()
- sun.rotation_degrees=Vector3(-55,-35,0)
+ sun.rotation_degrees=Vector3(-28,-55,0)
  sun.shadow_enabled=true
- sun.light_color=Color("c0d9ed")
+ sun.light_color=Color("ffd6a1")
  sun.light_energy=.45
  sun.directional_shadow_max_distance=65
  add_child(sun)
@@ -280,34 +287,35 @@ func stone(p:Vector3,size:Vector3,col:Color):
  var rock:=ball(world,p,1.0,col)
  rock.scale=size
  rock.rotation=Vector3(sin(p.x)*.3,sin(p.z)*.5,cos(p.y)*.3)
+func pillar(p:Vector3,h:float,r:float):
+ cylinder(world,p-Vector3.UP*h*.5,r,h,Color("52656a"))
+ for j in range(8):
+  var a:=j*TAU/8
+  cylinder(world,p-Vector3.UP*h*.5+Vector3(cos(a)*r,0,sin(a)*r),r*.13,h*.9,Color("687b7c"))
+ for y in [0.0,-1.1,-h]:
+  box(world,p+Vector3.UP*y,Vector3(r*2.7,.65,r*2.7),Color("81908c"))
 func build_ruins():
  var rng:=RandomNumberGenerator.new()
  rng.seed=stage*71
  for i in range(13):
-  var p:=Vector3(sin(i*1.7)*3.5,float(i%3)*.6,-i*13.0)
+  var p:=Vector3(sin(i*1.7)*5.0,float(i%4)*.8,-i*13.0)
   islands.append(p)
-  box(world,p-Vector3(0,.65,0),Vector3(8,1.3,7),Color("55544d"))
+  box(world,p-Vector3.UP*.65,Vector3(8,1.3,7),Color("55544d"))
   for x in range(4):
    for z in range(3):
-    var tile:=box(world,p+Vector3(x*1.85-2.8,.04,z*2.1-2.1),Vector3(1.78,.15,2.02),Color("777268").darkened(rng.randf_range(0,.22)))
-    tile.rotation.y=rng.randf_range(-.035,.035)
+    box(world,p+Vector3(x*1.85-2.8,.04,z*2.1-2.1),Vector3(1.78,.15,2.02),Color("777268").darkened(rng.randf_range(0,.22)))
   for side in [-1,1]:
+   pillar(p+Vector3(side*2.8,-1.3,0),24.0,1.0)
+   stone(p+Vector3(side*19,-13,-3),Vector3(10,19,11),Color("465b59"))
    for j in range(4):
-    stone(p+Vector3(side*(8.0+rng.randf()),j*4.0-3,-1),Vector3(3.8,3.5,7.0),Color("343b3d").lightened(rng.randf_range(0,.12)))
-   for j in range(5):
-    box(world,p+Vector3(side*5.8,j*1.5,-3),Vector3(1.5,1.43,1.7),Color("605a50").darkened(j*.035))
-   for j in range(4):
-    var root:=cylinder(world,p+Vector3(side*6.3,5.0-j*2.0,-2+sin(j)*1.5),.26-j*.035,3.1,Color("514031"))
-    root.rotation.z=side*sin(j*1.3)*.65
-    root.rotation.x=sin(j)*.5
-  stone(p+Vector3(-3,12,-2),Vector3(7,2.5,6),Color("343638"))
-  stone(p+Vector3(5,13,-3),Vector3(6,3,7),Color("41413d"))
-  for j in range(5):
-   stone(p+Vector3(rng.randf_range(-3.5,3.5),-.8,rng.randf_range(-3,3)),Vector3(.8,1.1,.7),Color("504e48"))
-  if i==12:
-   box(world,p+Vector3(0,1.5,-2),Vector3(2,3,.4),Color("cba55c"))
-   continue
-  var a:=p+Vector3(3.0 if i%2==0 else -3.0,5.4,-6.5)
+    var q:=p+Vector3(side*(14+rng.randf_range(0,7)),-2+rng.randf_range(-3,3),rng.randf_range(-6,6))
+    stone(q,Vector3(2.8,1.8,3),Color("49683b"))
+  if i==12: continue
+  var side:=1.0 if i%2==0 else -1.0
+  var a:=p+Vector3(side*3.5,5.8,-6.5)
+  pillar(a+Vector3(side*5.0,2.0,0),32.0,1.1)
+  box(world,a+Vector3(side*2.5,2.2,0),Vector3(7,1.0,2.7),Color("77766a"))
+  cylinder(world,a+Vector3.UP*.9,.12,1.8,Color("74664d"))
   var node:=Node3D.new()
   world.add_child(node)
   node.position=a
@@ -322,17 +330,8 @@ func build_ruins():
   var mat:=r.material_override as StandardMaterial3D
   mat.emission_enabled=true
   mat.emission=Color("ffbf52")
-  mat.emission_energy_multiplier=.8
   var core:=ball(node,Vector3.ZERO,.19,Color("fff0b4"))
   (core.material_override as StandardMaterial3D).shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-  cylinder(world,a+Vector3.UP*3.5,.065,7,Color("756044"))
-  if i%2==0:
-   var lamp:=OmniLight3D.new()
-   lamp.light_color=Color("ffc178")
-   lamp.light_energy=1.5
-   lamp.omni_range=10
-   world.add_child(lamp)
-   lamp.position=a
 func build_hero():
  hero=Node3D.new()
  world.add_child(hero)
@@ -362,7 +361,7 @@ func build_hero():
  camera.position=hero.position+(Vector3(0,0.3,5.8) if canyon else Vector3(0.65,1.65,3.8))
  aim_camera()
 func aim_camera():
- camera.look_at(hero.position+Vector3(0,1.4,0)+(aim_dir*.9 if phase==2 else Vector3.ZERO))
+ camera.look_at(hero.position+Vector3(0,1.0,-1.8)+(aim_dir*.9 if phase==2 else Vector3.ZERO))
 func build_canyon():
  for side in [-1,1]:
   for j in range(15):
@@ -520,7 +519,7 @@ func _physics_process(dt):
  if phase==2:
   aim_arrow.position=hero.position+aim_dir*1.35
   aim_arrow.quaternion=Quaternion(Vector3.UP,aim_dir)
- var desired:=hero.position+Vector3(4.8,1.6,5.8)
+ var desired:=hero.position+(Vector3(7.0,2.5,7.5) if phase==0 else Vector3(8.5,2.0,6.5))
  camera.position=camera.position.lerp(desired,minf(1,dt*5))
  aim_camera()
  if phase==5 and not overlay.visible: show_overlay("STAGE COMPLETE!","NEXT STAGE")
