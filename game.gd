@@ -253,7 +253,7 @@ func beep(freq:float):
  audio.stream=wav
  audio.play()
 func build():
- canyon=stage%3==0
+ canyon=false
  if is_instance_valid(world):
   remove_child(world)
   world.queue_free()
