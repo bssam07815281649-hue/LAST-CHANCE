@@ -1,0 +1,302 @@
+extends Node3D
+
+var ruins:=preload("res://ruins.gd").new()
+var hero:=preload("res://character.gd").new()
+var cam:=Camera3D.new()
+var sun:=DirectionalLight3D.new()
+var panel:=PanelContainer.new()
+var menu:=VBoxContainer.new()
+var hud:=Control.new()
+var status:=Label.new()
+var marker:=Label.new()
+var pad:=Label.new()
+var hook_button:Button
+var settings:=ConfigFile.new()
+var phase:="title"
+var checkpoint:=0
+var stick_id:=-1
+var stick:=Vector2.ZERO
+var stick_origin:=Vector2.ZERO
+var candidate:=-1
+var sound:=AudioStreamPlayer.new()
+var ambience:=AudioStreamPlayer.new()
+var music:=AudioStreamPlayer.new()
+var watch:=0.0
+var camera_initialized:=false
+var zones:=[Vector3(-4,3.2,7.6),Vector3(-1.5,4.0,11),Vector3(-3.2,3.5,7.8),Vector3(-.5,4.6,12.5),Vector3(-5,3.2,7.4)]
+const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,-1),Vector3(50,-4.65,1)]
+
+func _ready():
+	settings.load("user://sundering.cfg")
+	add_child(ruins)
+	ruins.build()
+	add_child(hero)
+	add_child(cam)
+	cam.current=true
+	cam.fov=61
+	cam.near=.13
+	var env:=Environment.new()
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sky:=ShaderMaterial.new()
+	sky.shader=preload("res://horizon.gdshader")
+	env.sky.sky_material=sky
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("#c0d0ce")
+	env.ambient_light_energy=.50
+	env.fog_enabled=true
+	env.fog_light_color=Color("#8b9e9b")
+	env.fog_density=.008
+	env.fog_sky_affect=.18
+	var world:=WorldEnvironment.new()
+	world.environment=env
+	add_child(world)
+	add_child(sun)
+	sun.rotation_degrees=Vector3(-36,-52,0)
+	sun.light_color=Color("#ffe3ba")
+	sun.light_energy=.98
+	sun.directional_shadow_max_distance=47
+	sun.shadow_enabled=settings.get_value("options","shadows",true)
+	for player in [sound,ambience,music]: add_child(player)
+	ambience.stream=preload("res://art/wind.ogg")
+	music.stream=preload("res://art/score.ogg")
+	for player in [ambience,music]:
+		player.stream.loop=true
+		player.play()
+	volume(settings.get_value("options","audio",true))
+	make_ui()
+	hero.position=SPAWNS[0]
+	camera_step(1)
+	title()
+
+func write_setting(section:String,key:String,value:Variant):
+	settings.set_value(section,key,value)
+	settings.save("user://sundering.cfg")
+
+func volume(on:bool):
+	AudioServer.set_bus_mute(0,not on)
+
+func cue(stream:AudioStream):
+	sound.stream=stream
+	sound.play()
+
+func style(bg:Color)->StyleBoxFlat:
+	var s:=StyleBoxFlat.new()
+	s.bg_color=bg
+	s.border_color=Color("#af9160")
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(3)
+	s.content_margin_left=18
+	s.content_margin_right=18
+	s.content_margin_top=7
+	s.content_margin_bottom=7
+	return s
+
+func button(label:String,action:Callable,parent:Control)->Button:
+	var b:=Button.new()
+	b.text=label
+	b.focus_mode=Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal",style(Color("#192422e8")))
+	b.add_theme_stylebox_override("hover",style(Color("#344039")))
+	b.add_theme_stylebox_override("pressed",style(Color("#66583c")))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func make_ui():
+	var canvas:=CanvasLayer.new()
+	add_child(canvas)
+	canvas.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hud.add_child(status)
+	status.position=Vector2(28,20)
+	status.add_theme_constant_override("outline_size",5)
+	hud.add_child(marker)
+	marker.text="◇"
+	marker.modulate=Color("#ffe4a0")
+	marker.add_theme_font_size_override("font_size",30)
+	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hud.add_child(pad)
+	pad.text="◎   MOVE"
+	pad.position=Vector2(35,457)
+	pad.add_theme_font_size_override("font_size",23)
+	pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var actions:=HBoxContainer.new()
+	hud.add_child(actions)
+	actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions.position-=Vector2(310,73)
+	button("JUMP",func():hero.jump_request=true,actions)
+	hook_button=button("HOOK",hook,actions)
+	button("LET GO",let_go,actions)
+	var pause_button:=button("Ⅱ",pause_game,hud)
+	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.position+=Vector2(-65,15)
+	canvas.add_child(panel)
+	panel.position=Vector2(40,78)
+	panel.custom_minimum_size.x=324
+	panel.add_theme_stylebox_override("panel",style(Color("#15201eeb")))
+	panel.add_child(menu)
+	menu.add_theme_constant_override("separation",9)
+
+func menu_page(kicker:String,heading:String):
+	stick_id=-1
+	stick=Vector2.ZERO
+	for c in menu.get_children():
+		menu.remove_child(c)
+		c.queue_free()
+	hud.hide()
+	panel.show()
+	var k:=Label.new()
+	k.text=kicker
+	k.modulate=Color("#dbbc80")
+	menu.add_child(k)
+	var h:=Label.new()
+	h.text=heading
+	h.add_theme_font_size_override("font_size",35)
+	menu.add_child(h)
+
+func title():
+	phase="title"
+	menu_page("THE SUNDERING     /     CHAPTER I","LAST CHANCE")
+	if settings.has_section_key("journey","checkpoint"):
+		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
+	button("New journey",func():begin(0),menu)
+	button("Settings",options,menu)
+
+func begin(id:int):
+	checkpoint=clampi(id,0,2)
+	write_setting("journey","checkpoint",checkpoint)
+	respawn()
+	resume()
+
+func respawn():
+	ruins.reset_bridge()
+	hero.release()
+	hero.position=SPAWNS[checkpoint]
+	hero.velocity=Vector3.ZERO
+	hero.jump_request=false
+	camera_initialized=false
+	camera_step(1)
+
+func resume():
+	phase="play"
+	panel.hide()
+	hud.show()
+
+func pause_game():
+	if phase!="play": return
+	phase="pause"
+	menu_page("CHAPTER I","Paused")
+	button("Resume",resume,menu)
+	button("Return to checkpoint",func():respawn();resume(),menu)
+	button("Settings",options,menu)
+	button("Main menu",title,menu)
+
+func options():
+	menu_page("PREFERENCES","Settings")
+	button("Shadows   "+("On" if sun.shadow_enabled else "Off"),func():
+		sun.shadow_enabled=not sun.shadow_enabled
+		write_setting("options","shadows",sun.shadow_enabled)
+		options(),menu)
+	button("Sound   "+("Off" if AudioServer.is_bus_mute(0) else "On"),func():
+		var on:=AudioServer.is_bus_mute(0)
+		volume(on)
+		write_setting("options","audio",on)
+		options(),menu)
+	button("Back",func():
+		if phase=="pause":
+			phase="play"
+			pause_game()
+		else: title(),menu)
+
+func let_go():
+	if phase=="play": hero.release()
+
+func hook():
+	if phase!="play": return
+	if candidate>=0:
+		hero.attach(ruins.rings[candidate])
+		cue(preload("res://art/latch.ogg"))
+	elif hero.tether: hero.release()
+
+func _input(e:InputEvent):
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_ESCAPE:
+				if phase=="play": pause_game()
+				elif phase=="pause": resume()
+			KEY_SPACE: hero.jump_request=phase=="play"
+			KEY_E: hook()
+			KEY_Q: let_go()
+	if phase!="play": return
+	if e is InputEventScreenTouch:
+		if e.pressed and e.position.x<get_viewport().get_visible_rect().size.x*.45 and stick_id<0:
+			stick_id=e.index
+			stick_origin=e.position
+		elif not e.pressed and e.index==stick_id:
+			stick_id=-1
+			stick=Vector2.ZERO
+	elif e is InputEventScreenDrag and e.index==stick_id:
+		stick=((e.position-stick_origin)/54).limit_length()
+
+func camera_step(dt:float):
+	var p:=hero.position
+	var offset:Vector3=zones[0]
+	for i in 4:
+		var limit:float=[6,19,27,49][i]
+		offset=offset.lerp(zones[i+1],smoothstep(limit-2,limit+2,p.x))
+	var focus:=p+Vector3(1.35,1.65,0)
+	var desired:=p+offset
+	var query:=PhysicsRayQueryParameters3D.create(focus,desired)
+	query.exclude=[hero.get_rid()]
+	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty(): desired=hit.position+hit.normal*.26
+	cam.position=cam.position.lerp(desired,1-exp(-6*dt)) if camera_initialized else desired
+	cam.look_at(focus)
+	camera_initialized=true
+
+func _physics_process(dt:float):
+	if phase!="play": return
+	var keys:=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+	hero.direction=(stick+keys).limit_length()
+	hero.advance(dt)
+	var x:=hero.position.x
+	candidate=-1
+	var best:=-INF
+	for i in ruins.rings.size():
+		var p:=ruins.rings[i]
+		var v:=p-hero.chest()
+		if v.length()>13 or (hero.tether and p==hero.target): continue
+		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
+		if aim.length()<.2: aim=Vector3.RIGHT
+		var score:=v.normalized().dot(aim)-v.length()*.027
+		if hero.tether and v.dot(aim)<0: continue
+		if score>best:
+			best=score
+			candidate=i
+	if ruins.collapse(x,dt): cue(preload("res://art/fracture.ogg"))
+	if hero.is_on_floor():
+		var next:=2 if x>=48 else (1 if x>=20 else 0)
+		if next>checkpoint:
+			checkpoint=next
+			write_setting("journey","checkpoint",checkpoint)
+	if hero.position.y < -13: respawn()
+	camera_step(dt)
+	status.text=["THE WEST CAUSEWAY","THE BROKEN SPAN","THE FALLING GALLERY"][checkpoint]
+	if x<8: status.text+="\nRun to the edge · Jump, then hook the brass ring"
+	elif hero.tether: status.text+="\nSteer to swing · Hook to transfer · Let go to launch"
+	hook_button.text="TRANSFER" if hero.tether and candidate>=0 else "HOOK"
+	marker.visible=candidate>=0
+	if candidate>=0:
+		var p:=ruins.rings[candidate]
+		marker.visible=not cam.is_position_behind(p)
+		marker.position=cam.unproject_position(p)-Vector2(12,22)
+	if x>75 and hero.is_on_floor():
+		phase="end"
+		menu_page("THE EASTERN SANCTUARY","Passage cleared")
+		button("Play again",func():begin(0),menu)
+		button("Main menu",title,menu)
+
+func _exit_tree():
+	for player in [sound,ambience,music]: player.stop()
