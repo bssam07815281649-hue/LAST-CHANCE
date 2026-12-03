@@ -9,7 +9,8 @@ var menu:=VBoxContainer.new()
 var hud:=Control.new()
 var status:=Label.new()
 var marker:=Label.new()
-var pad:=Label.new()
+var pad:=preload("res://thumbstick.gd").new()
+var fingers:Dictionary={}
 var hook_button:Button
 var settings:=ConfigFile.new()
 var phase:="title"
@@ -116,6 +117,8 @@ func style(bg:Color)->StyleBoxFlat:
 func button(label:String,action:Callable,parent:Control)->Button:
 	var b:=Button.new()
 	b.text=label
+	b.custom_minimum_size.y=56 if parent!=menu else 48
+	b.toggle_mode=true
 	b.focus_mode=Control.FOCUS_NONE
 	b.add_theme_stylebox_override("normal",style(Color("#192422e8")))
 	b.add_theme_stylebox_override("hover",style(Color("#344039")))
@@ -143,10 +146,7 @@ func make_ui():
 	marker.add_theme_font_size_override("font_size",30)
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(pad)
-	pad.text="◎   MOVE"
-	pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	pad.position+=Vector2(20,-100)
-	pad.add_theme_font_size_override("font_size",23)
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var actions:=VBoxContainer.new()
 	actions.add_theme_constant_override("separation",10)
@@ -156,7 +156,7 @@ func make_ui():
 	actions.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	actions.offset_left=-158
 	actions.offset_right=-18
-	actions.offset_top=-210
+	actions.offset_top=-218
 	actions.offset_bottom=-24
 	button("JUMP",func():hero.jump_request=true,actions)
 	hook_button=button("HOOK",hook,actions)
@@ -179,8 +179,7 @@ func menu_page(kicker:String,heading:String):
 	tension.volume_db=-42
 	slow=0
 	Engine.time_scale=1
-	stick_id=-1
-	stick=Vector2.ZERO
+	clear_touch()
 	for c in menu.get_children():
 		menu.remove_child(c)
 		c.queue_free()
@@ -280,25 +279,57 @@ func hook():
 		cue(preload("res://art/latch.ogg"))
 	elif hero.tether: hero.release()
 
+func clear_touch():
+	for b in fingers.values():
+		if is_instance_valid(b): b.set_pressed_no_signal(false)
+	fingers.clear()
+	stick_id=-1
+	stick=Vector2.ZERO
+	pad.show_input(Vector2.ZERO,stick,false)
+
+func _notification(what:int):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		clear_touch()
+		if phase=="play": pause_game()
+
 func _input(e:InputEvent):
-	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
-			KEY_ESCAPE:
-				if phase=="play": pause_game()
-				elif phase=="pause": resume()
-			KEY_SPACE: hero.jump_request=phase=="play"
-			KEY_E: hook()
-			KEY_Q: let_go()
-	if phase!="play": return
+	if e is InputEventMouse or e is InputEventKey or e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch:
-		if e.pressed and e.position.x<get_viewport().get_visible_rect().size.x*.45 and stick_id<0:
-			stick_id=e.index
-			stick_origin=e.position
-		elif not e.pressed and e.index==stick_id:
-			stick_id=-1
-			stick=Vector2.ZERO
-	elif e is InputEventScreenDrag and e.index==stick_id:
-		stick=((e.position-stick_origin)/54).limit_length()
+		get_viewport().set_input_as_handled()
+		if e.pressed and not e.canceled:
+			var surface:Control=hud if phase=="play" else menu
+			for child in surface.find_children("*","Button",true,false):
+				var b:=child as Button
+				if b.disabled or not b.is_visible_in_tree() or not b.get_global_rect().has_point(e.position): continue
+				if fingers.values().has(b): return
+				fingers[e.index]=b
+				b.set_pressed_no_signal(true)
+				if surface==hud: b.pressed.emit()
+				return
+			var bounds:=get_viewport().get_visible_rect().size
+			if phase=="play" and stick_id<0 and e.position.x<bounds.x*.52 and e.position.y>=bounds.y*.43:
+				stick_id=e.index
+				stick_origin=e.position
+				pad.show_input(stick_origin,Vector2.ZERO,true)
+		else:
+			if fingers.has(e.index):
+				var b:Button=fingers[e.index]
+				fingers.erase(e.index)
+				if is_instance_valid(b):
+					b.set_pressed_no_signal(false)
+					if not e.canceled and menu.is_ancestor_of(b) and b.get_global_rect().has_point(e.position): b.pressed.emit()
+			if e.index==stick_id:
+				stick_id=-1
+				stick=Vector2.ZERO
+				pad.show_input(Vector2.ZERO,stick,false)
+	elif e is InputEventScreenDrag:
+		get_viewport().set_input_as_handled()
+		if e.index==stick_id:
+			var travel:Vector2=(e.position-stick_origin)/pad.RADIUS
+			stick=travel.normalized()*clampf((travel.length()-.12)/.88,0,1)
+			pad.show_input(stick_origin,stick,true)
 
 func camera_step(dt:float):
 	var p:=hero.position
@@ -334,8 +365,7 @@ func camera_step(dt:float):
 
 func _physics_process(dt:float):
 	if phase!="play": return
-	var keys:=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
-	hero.direction=(stick+keys).limit_length()
+	hero.direction=stick
 	clock+=dt
 	shake=move_toward(shake,0,dt*.8)
 	slow=maxf(0,slow-dt)
