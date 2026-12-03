@@ -48,6 +48,7 @@ var aim_pitch:=0.0
 var aim_arrow:MeshInstance3D
 var aim_dots:Array[MeshInstance3D]=[]
 var hang_offset:=Vector3.ZERO
+var swing_velocity:=Vector3.ZERO
 var last_anchor:=Vector3.ZERO
 func shape(parent:Node3D, mesh:Mesh, pos:Vector3, color:Color)->MeshInstance3D:
  var m:=MeshInstance3D.new()
@@ -406,7 +407,7 @@ func build_canyon():
   ball(node,Vector3.ZERO,.18,Color("49d9ff"))
 func _unhandled_input(event):
  if paused or menu: return
- if phase==2 and (event is InputEventScreenDrag or (event is InputEventMouseMotion and held)):
+ if (phase==1 or phase==2) and (event is InputEventScreenDrag or (event is InputEventMouseMotion and held)):
   aim_yaw-=event.relative.x*.009
   aim_pitch=clampf(aim_pitch-event.relative.y*.009,-1.55,1.55)
   update_aim()
@@ -426,7 +427,7 @@ func attach():
  var best:=-1
  var distance:=15.0
  for i in range(index,anchors.size()):
-  if phase==3 and i==selected: continue
+  if phase==3 and i<=selected: continue
   var d:=hero.position.distance_to(anchors[i].position)
   if d<distance:
    best=i
@@ -435,7 +436,9 @@ func attach():
  selected=best
  var a:=anchors[selected].position
  var side:=1.0 if hero.position.x>=a.x else -1.0
- hang_offset=Vector3(side*1.6,-2.5,1.0).normalized()*3.2
+ hang_offset=(hero.position-a).normalized()*4.5
+ rope_length=4.5
+ swing_velocity=velocity if phase==3 else Vector3(0,0,-5)
  start=hero.position
  clock=0
  held=true
@@ -447,7 +450,7 @@ func attach():
  beep(480)
 func launch():
  if selected<0: return
- velocity=aim_dir*19.0
+ velocity=aim_dir*14.0+swing_velocity*.65
  phase=3
  clock=0
  cable.visible=false
@@ -475,8 +478,15 @@ func _physics_process(dt):
    phase=2
    if not held: launch()
  elif phase==2:
-  hero.position=anchors[selected].position+hang_offset
-  hero.quaternion=Quaternion(Vector3.FORWARD,aim_dir)
+  var pivot:=anchors[selected].position
+  var radial:Vector3=(hero.position-pivot).normalized()
+  var drive:Vector3=aim_dir-radial*aim_dir.dot(radial)
+  swing_velocity+=(Vector3.DOWN*9.8+drive*16.0)*dt
+  swing_velocity-=radial*swing_velocity.dot(radial)
+  swing_velocity=swing_velocity.limit_length(13.0)
+  hero.position+=swing_velocity*dt
+  hero.position=pivot+(hero.position-pivot).normalized()*rope_length
+  hero.quaternion=hero.quaternion.slerp(Quaternion(Vector3.FORWARD,aim_dir),minf(1.0,dt*8.0))
  elif phase==3:
   clock+=dt
   var previous_y:=hero.position.y
@@ -515,7 +525,7 @@ func _physics_process(dt):
   aim_dots[j].visible=phase==2
   if phase==2:
    var t:=float(j+1)*.12
-   aim_dots[j].position=hero.position+aim_dir*19.0*t+Vector3.DOWN*4.9*t*t
+   aim_dots[j].position=hero.position+(aim_dir*14.0+swing_velocity*.65)*t+Vector3.DOWN*4.9*t*t
  if phase==2:
   aim_arrow.position=hero.position+aim_dir*1.35
   aim_arrow.quaternion=Quaternion(Vector3.UP,aim_dir)
