@@ -159,14 +159,26 @@ func build(level:int=0):
 		deck(-10,8,0,4.5,0)
 		var landing:=Node3D.new()
 		add_child(landing)
-		landing.position=Vector3(13,0,8)
-		landing.rotation.y=-PI/2
+		landing.position=Vector3(13,0,-8)
+		landing.rotation.y=PI/2
 		block(Vector3(7,-.6,0),Vector3(14,.6,4.5),stone)
 		finish(landing)
 		collider(Vector3(7,-.6,0),Vector3(14,.6,4.5),landing)
 	var anchors:Array[Vector3]=[Vector3(11,4.2,0),Vector3(28,4.2,0)]
 	if level==1: anchors=[Vector3(11,4.5,0),Vector3(27,4.4,0)]
-	if level==2: anchors=[Vector3(8,3.8,5)]
+	if level==2:
+		anchors=[Vector3(8,3.8,-5)]
+		for x in [-8,-2,4]:
+			for z in [-3.6,3.6]:
+				column(Vector3(x,-8,z),13,.65)
+			block(Vector3(x,5.5,0),Vector3(1.6,.65,8.4),trim)
+		for z in [-10,-15,-20]:
+			for x in [9.5,16.5]:
+				column(Vector3(x,-8,z),13,.65)
+			block(Vector3(13,5.5,z),Vector3(8.4,.65,1.6),trim)
+		for z in [-10,-15,-20]:
+			block(Vector3(13,-8,z),Vector3(5.0,7.3,2.0),basalt)
+		finish(self,true)
 	for p in anchors:
 		var pivot:=Node3D.new()
 		add_child(pivot)
