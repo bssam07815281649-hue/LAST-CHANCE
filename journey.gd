@@ -189,12 +189,12 @@ func menu_page(kicker:String,heading:String):
 
 func title():
 	phase="title"
-	menu_page("THE SUNDERING     /     CHAPTER I","LAST CHANCE")
+	menu_page("THE SUNDERING / BUILD 1.3.1","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
 	button("Stage 1 · Training",func():begin(0),menu)
 	button("Stage 2 · Collapse",func():begin(1),menu)
-	button("Stage 3 · Circular turn",func():begin(2),menu)
+	button("Stage 3 · Temple turn",func():begin(2),menu)
 	button("Settings",options,menu)
 
 func begin(id:int):
