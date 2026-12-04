@@ -6,6 +6,11 @@ var length:=0.0
 var direction:=Vector2.ZERO
 var jump_request:=false
 var jumps_used:=0
+var swing_exit:=false
+const RUN_SPEED:=7.5
+const GRAVITY:=23.0
+const FIRST_JUMP:=7.4
+const SECOND_JUMP:=6.2
 var jump_buffer:=0.0
 var coyote:=0.0
 var avatar:Node3D
@@ -64,16 +69,18 @@ func attach(p:Vector3):
 	target=p
 	length=maxf(1.6,chest().distance_to(p))
 	tether=true
+	swing_exit=false
 	jumps_used=1
 	flight=.10
 	line.show()
 
 func release():
+	if tether: swing_exit=true
 	tether=false
 	line.hide()
 
 func advance(dt:float):
-	var drive:=Vector3(direction.x,0,direction.y)
+	var drive:=Vector3(direction.x,0,direction.y if tether else 0.0)
 	grip_lock=maxf(0,grip_lock-dt)
 	if is_instance_valid(ledge):
 		var edge:=ledge.to_global(grip)
@@ -94,6 +101,7 @@ func advance(dt:float):
 			return
 	var grounded:=is_on_floor()
 	if grounded:
+		if absf(position.z)<.65: swing_exit=false
 		jumps_used=0
 		coyote=.12
 	else:
@@ -102,23 +110,24 @@ func advance(dt:float):
 	else: jump_buffer=maxf(0,jump_buffer-dt)
 	stagger=maxf(0,stagger-dt)
 	if grounded and not tether:
-		var desired:=drive*(7.0 if stagger>0 else 11.5)
+		var desired:=drive*(4.5 if stagger>0 else RUN_SPEED)
 		var normal:=get_floor_normal()
 		if normal.y<.995: desired+=Vector3.DOWN.slide(normal)*15
 		velocity.x=move_toward(velocity.x,desired.x,(62.0 if drive.length()>.1 else 38.0)*dt)
 		velocity.z=move_toward(velocity.z,desired.z,33*dt)
 	else:
 		if tether:
-			velocity+=drive*19.0*dt
+			velocity+=drive*12.0*dt
 		elif drive.length()>.1:
-			velocity.x=move_toward(velocity.x,drive.x*12.0,24*dt)
-			velocity.z=move_toward(velocity.z,drive.z*12.0,24*dt)
-	velocity.y-=18*dt
+			velocity.x=move_toward(velocity.x,drive.x*RUN_SPEED,9*dt)
+	if not tether and not swing_exit:
+		velocity.z=clampf(-position.z*12.0,-3.0,3.0)
+	velocity.y-=GRAVITY*dt
 	if jump_buffer>0 and not tether and jumps_used<2:
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
-		velocity.y=9.5 if first else 9.0
-		if absf(drive.x)>.1 and absf(velocity.x)<7: velocity.x=signf(drive.x)*7
+		velocity.y=FIRST_JUMP if first else SECOND_JUMP
+		if absf(drive.x)>.1 and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
 		jumps_used+=1
 		jump_buffer=0
 		coyote=0
@@ -127,6 +136,10 @@ func advance(dt:float):
 		var delta_pos:=chest()+velocity*dt-target
 		if delta_pos.length()>length:
 			velocity=(target+delta_pos.normalized()*length-chest())/dt
+	if tether:
+		velocity=velocity.limit_length(15.0)
+	elif not swing_exit:
+		velocity.x=clampf(velocity.x,-RUN_SPEED,RUN_SPEED)
 	var descent:=velocity.y
 	move_and_slide()
 	if not tether and not is_on_floor() and descent<-.8 and direction.x>.1 and grip_lock<=0:
