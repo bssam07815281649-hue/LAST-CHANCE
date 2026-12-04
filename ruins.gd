@@ -97,7 +97,7 @@ func deck(x1:float,x2:float,z:float,w:float,y:float,weak:=false):
 				block(post+Vector3.UP*.21,Vector3(.5,.64,.52),basalt)
 				if j==0: block(post+Vector3(length*.25,.79,0),Vector3(length*.51,.20,.54),stone)
 	collider(Vector3(length/2,-1,0),Vector3(length,1,w),holder)
-	finish(holder,true)
+	finish(holder)
 	if weak:
 		var crack:=Node3D.new()
 		holder.add_child(crack)
@@ -151,9 +151,9 @@ func build(level:int=0):
 		deck(31,45,0,4.5,0)
 	elif level==1:
 		deck(-10,8,0,4.5,0)
-		deck(14,19,0,4.5,0)
-		deck(19,24,0,4.5,0,true)
-		deck(30,45,0,4.5,0)
+		deck(14,19,0,4.5,.65)
+		deck(19,24,0,4.5,.65,true)
+		deck(30,45,0,4.5,-.7)
 	else:
 		deck(-10,8,0,4.5,0)
 		var landing:=Node3D.new()
@@ -161,24 +161,30 @@ func build(level:int=0):
 		landing.position=Vector3(13,0,8)
 		landing.rotation.y=-PI/2
 		block(Vector3(7,-.6,0),Vector3(14,.6,4.5),stone)
-		finish(landing,true)
+		finish(landing)
 		collider(Vector3(7,-.6,0),Vector3(14,.6,4.5),landing)
 	var anchors:Array[Vector3]=[Vector3(11,4.2,0),Vector3(28,4.2,0)]
 	if level==2: anchors=[Vector3(8,3.8,5)]
 	for p in anchors:
 		var pivot:=Node3D.new()
 		add_child(pivot)
-		pivot.position=p-Vector3(0,12,0)
+		var side_z:float=p.z-5.2 if level<2 else p.z
+		pivot.position=Vector3(p.x,-8,side_z)
 		pillars.append(pivot)
 		strain.append(-1)
-		column(Vector3.ZERO,11.5,.55)
+		column(Vector3.ZERO,p.y+8.5,.55)
+		if level<2:
+			block(Vector3(0,p.y+8.5,2.6),Vector3(1.2,.45,6.0),trim)
 		finish(pivot,true)
 		rings.append(p)
 		var ring:=MeshInstance3D.new()
 		var t:=TorusMesh.new()
 		t.inner_radius=.32
 		t.outer_radius=.46
+		t.rings=20
+		t.ring_segments=8
 		ring.mesh=t
+		ring.rotation.x=PI*.5
 		var metal:=StandardMaterial3D.new()
 		metal.albedo_color=Color("#ffd173")
 		metal.metallic=.55
@@ -191,7 +197,7 @@ func build(level:int=0):
 	finish(self)
 
 func used(i:int):
-	if stage_id==1 and false: strain[i]=0.0
+	pass
 
 func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
 	var x:=pos.x
