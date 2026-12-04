@@ -113,7 +113,9 @@ func release():
 		var tangent:=velocity.slide(radial)
 		if tangent.length()<.2: tangent=Vector3.RIGHT.slide(radial)
 		if tangent.length()>.01:
-			velocity=tangent.normalized()*minf(SWING_SPEED*1.18,maxf(7.0,tangent.length()+5.0))+Vector3.UP*maxf(2.4,velocity.y)
+			var launch_speed:=clampf(tangent.length()+2.5,7.0,12.0)
+			var launch_height:=clampf(velocity.y*.18+2.8,2.8,5.0)
+			velocity=tangent.normalized()*launch_speed+Vector3.UP*launch_height
 		swing_exit=true
 		release_pose=.38
 	tether=false
