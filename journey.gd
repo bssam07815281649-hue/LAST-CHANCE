@@ -9,9 +9,11 @@ var menu:=VBoxContainer.new()
 var hud:=Control.new()
 var status:=Label.new()
 var marker:=Label.new()
-var pad:=preload("res://thumbstick.gd").new()
+var gesture:="idle"
+var touch_started:=0
+var release_at:=0
+var pause_button:Button
 var fingers:Dictionary={}
-var hook_button:Button
 var settings:=ConfigFile.new()
 var phase:="title"
 var checkpoint:=0
@@ -145,23 +147,7 @@ func make_ui():
 	marker.modulate=Color("#ffe4a0")
 	marker.add_theme_font_size_override("font_size",30)
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	hud.add_child(pad)
-	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var actions:=VBoxContainer.new()
-	actions.add_theme_constant_override("separation",10)
-	hud.add_child(actions)
-	actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	actions.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	actions.offset_left=-158
-	actions.offset_right=-18
-	actions.offset_top=-218
-	actions.offset_bottom=-24
-	button("JUMP",func():hero.jump_request=true,actions)
-	hook_button=button("HOOK",hook,actions)
-	button("LET GO",let_go,actions)
-	var pause_button:=button("Ⅱ",pause_game,hud)
+	pause_button=button("Ⅱ",pause_game,hud)
 	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pause_button.position+=Vector2(-65,15)
 	canvas.add_child(panel)
@@ -285,7 +271,8 @@ func clear_touch():
 	fingers.clear()
 	stick_id=-1
 	stick=Vector2.ZERO
-	pad.show_input(Vector2.ZERO,stick,false)
+	gesture="idle"
+	release_at=0
 
 func _notification(what:int):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
@@ -303,33 +290,45 @@ func _input(e:InputEvent):
 			for child in surface.find_children("*","Button",true,false):
 				var b:=child as Button
 				if b.disabled or not b.is_visible_in_tree() or not b.get_global_rect().has_point(e.position): continue
-				if fingers.values().has(b): return
 				fingers[e.index]=b
 				b.set_pressed_no_signal(true)
-				if surface==hud: b.pressed.emit()
 				return
-			var bounds:=get_viewport().get_visible_rect().size
-			if phase=="play" and stick_id<0 and e.position.x<bounds.x*.52 and e.position.y>=bounds.y*.43:
+			if phase=="play" and stick_id<0:
 				stick_id=e.index
 				stick_origin=e.position
-				pad.show_input(stick_origin,Vector2.ZERO,true)
+				touch_started=Time.get_ticks_msec()
+				gesture="pending"
+				release_at=0
 		else:
 			if fingers.has(e.index):
 				var b:Button=fingers[e.index]
 				fingers.erase(e.index)
 				if is_instance_valid(b):
 					b.set_pressed_no_signal(false)
-					if not e.canceled and menu.is_ancestor_of(b) and b.get_global_rect().has_point(e.position): b.pressed.emit()
+					if not e.canceled and b.get_global_rect().has_point(e.position): b.pressed.emit()
 			if e.index==stick_id:
+				if not e.canceled and gesture=="pending" and not hero.tether and candidate>=0:
+					hook()
+					if hero.tether: release_at=Time.get_ticks_msec()+180
+				elif hero.tether:
+					let_go()
 				stick_id=-1
 				stick=Vector2.ZERO
-				pad.show_input(Vector2.ZERO,stick,false)
+				gesture="idle"
 	elif e is InputEventScreenDrag:
 		get_viewport().set_input_as_handled()
-		if e.index==stick_id:
-			var travel:Vector2=(e.position-stick_origin)/pad.RADIUS
-			stick=travel.normalized()*clampf((travel.length()-.12)/.88,0,1)
-			pad.show_input(stick_origin,stick,true)
+		if phase!="play" or e.index!=stick_id: return
+		var travel:Vector2=e.position-stick_origin
+		if gesture=="pending" and travel.length()>14: gesture="move"
+		if gesture=="move" and not hero.tether and travel.y < -42 and absf(travel.y)>absf(travel.x)*1.25 and Time.get_ticks_msec()-touch_started<420:
+			hero.jump_request=true
+			gesture="jump"
+			stick=Vector2.ZERO
+		elif gesture=="move" or gesture=="hook":
+			var drive:=Vector2(travel.x,travel.y)
+			if not hero.tether and absf(travel.y)>absf(travel.x) and travel.y>0:
+				drive=Vector2(-travel.y,0)
+			stick=drive.limit_length(70)/70.0
 
 func camera_step(dt:float):
 	var p:=hero.position
@@ -365,6 +364,12 @@ func camera_step(dt:float):
 
 func _physics_process(dt:float):
 	if phase!="play": return
+	if release_at>0 and Time.get_ticks_msec()>=release_at:
+		release_at=0
+		let_go()
+	if stick_id>=0 and gesture=="pending" and Time.get_ticks_msec()-touch_started>=150 and candidate>=0:
+		hook()
+		gesture="hook" if hero.tether else "move"
 	hero.direction=stick
 	clock+=dt
 	shake=move_toward(shake,0,dt*.8)
@@ -410,20 +415,19 @@ func _physics_process(dt:float):
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
 	status.text=["THE WEST CAUSEWAY","THE BROKEN SPAN","THE FALLING GALLERY"][checkpoint]
-	if x<8: status.text+="\nRun to the edge · Jump, then hook the brass ring"
-	elif hero.tether: status.text+="\nSteer to swing · Hook to transfer · Let go to launch"
+	if x<8: status.text+="\nDrag to run · Swipe up to jump · Touch to hook"
+	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
 	elif x>64 and x<71: status.text="LAST SPAN · Jump the breach"
 	elif x>=19 and x<28: status.text="STONE IS GIVING WAY · Run and jump"
 	elif hero.tether and ruins.strain[attached]>1: status.text="ANCHOR BREAKING · Transfer or release"
-	hook_button.text="TRANSFER" if hero.tether and candidate>=0 else "HOOK"
 	marker.visible=candidate>=0
 	if candidate>=0:
 		var p:=ruins.rings[candidate]
 		marker.visible=not cam.is_position_behind(p)
 		var screen_point:=cam.unproject_position(p)
 		var bounds:=get_viewport().get_visible_rect().size
-		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-235))
+		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-45))
 	if x>75 and hero.is_on_floor():
 		Engine.time_scale=1
 		phase="end"
