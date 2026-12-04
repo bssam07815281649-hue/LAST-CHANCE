@@ -11,6 +11,11 @@ var status:=Label.new()
 var marker:=Label.new()
 var gesture:="idle"
 var touch_started:=0
+var last_touch:=Vector2.ZERO
+var swipe_up:=0.0
+var jump_rearm:=true
+var carry_until:=0
+var last_run:=1.0
 var release_at:=0
 var pause_button:Button
 var fingers:Dictionary={}
@@ -214,6 +219,8 @@ func respawn():
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
 	hero.jumps_used=0
+	clear_touch()
+	last_run=1.0
 	camera_initialized=false
 	camera_step(1)
 
@@ -273,6 +280,9 @@ func clear_touch():
 	stick_id=-1
 	stick=Vector2.ZERO
 	gesture="idle"
+	carry_until=0
+	swipe_up=0
+	jump_rearm=true
 	release_at=0
 
 func _notification(what:int):
@@ -297,6 +307,9 @@ func _input(e:InputEvent):
 			if phase=="play" and stick_id<0:
 				stick_id=e.index
 				stick_origin=e.position
+				last_touch=e.position
+				swipe_up=0
+				jump_rearm=true
 				touch_started=Time.get_ticks_msec()
 				gesture="pending"
 				release_at=0
@@ -314,22 +327,40 @@ func _input(e:InputEvent):
 				elif hero.tether:
 					let_go()
 				stick_id=-1
-				stick=Vector2.ZERO
+				if e.canceled:
+					stick=Vector2.ZERO
+					carry_until=0
+				else:
+					carry_until=Time.get_ticks_msec()+220
 				gesture="idle"
 	elif e is InputEventScreenDrag:
 		get_viewport().set_input_as_handled()
 		if phase!="play" or e.index!=stick_id: return
 		var travel:Vector2=e.position-stick_origin
-		if gesture=="pending" and travel.length()>14: gesture="move"
-		if gesture=="move" and not hero.tether and travel.y < -42 and absf(travel.y)>absf(travel.x)*1.25 and Time.get_ticks_msec()-touch_started<420:
+		var step:Vector2=e.position-last_touch
+		last_touch=e.position
+		if gesture=="pending" and travel.length()>7: gesture="move"
+		if absf(step.x)>2.0 and absf(step.x)>=absf(step.y)*.65:
+			last_run=signf(step.x)
+			stick.x=last_run*clampf(absf(travel.x)/28.0,.65,1.0)
+		if step.y>3:
+			swipe_up=0
+			jump_rearm=true
+		elif step.y<0:
+			swipe_up+=-step.y
+		if jump_rearm and swipe_up>=23 and not hero.tether:
 			hero.jump_request=true
+			jump_rearm=false
+			swipe_up=0
 			gesture="jump"
-			stick=Vector2.ZERO
-		elif gesture=="move" or gesture=="hook":
-			var drive:=Vector2(travel.x,travel.y)
-			if not hero.tether and absf(travel.y)>absf(travel.x) and travel.y>0:
-				drive=Vector2(-travel.y,0)
-			stick=drive.limit_length(70)/70.0
+			if absf(stick.x)<.2: stick.x=last_run
+		elif hero.tether:
+			stick=Vector2(travel.x,travel.y).limit_length(36)/36.0
+		elif gesture=="move" and travel.y>18 and absf(travel.y)>absf(travel.x)*1.5:
+			last_run=-1
+			stick.x=-1
+		stick.y=0 if not hero.tether else stick.y
+
 
 func camera_step(dt:float):
 	var p:=hero.position
@@ -368,14 +399,16 @@ func _physics_process(dt:float):
 	if release_at>0 and Time.get_ticks_msec()>=release_at:
 		release_at=0
 		let_go()
-	if stick_id>=0 and gesture=="pending" and Time.get_ticks_msec()-touch_started>=150 and candidate>=0:
+	if stick_id>=0 and gesture=="pending" and Time.get_ticks_msec()-touch_started>=230 and candidate>=0:
 		hook()
 		gesture="hook" if hero.tether else "move"
+	if stick_id<0 and Time.get_ticks_msec()>=carry_until:
+		stick=stick.move_toward(Vector2.ZERO,dt*9)
 	hero.direction=stick
 	clock+=dt
 	shake=move_toward(shake,0,dt*.8)
 	slow=maxf(0,slow-dt)
-	Engine.time_scale=.66 if slow>0 else 1.0
+	Engine.time_scale=.88 if slow>0 else 1.0
 	if hero.direction.length()>.08 or hero.jump_request or hero.tether: departure_pending=false
 	ruins.collapse(hero.position,hero.is_on_floor() and not departure_pending,dt)
 	if hero.tether and attached>=0:
@@ -393,7 +426,7 @@ func _physics_process(dt:float):
 	for i in ruins.rings.size():
 		var p:=ruins.rings[i]
 		var v:=p-hero.chest()
-		if ruins.strain[i]>=1.75 or v.length()>13 or (hero.tether and i==attached): continue
+		if ruins.strain[i]>=1.75 or v.length()>16 or (hero.tether and i==attached): continue
 		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
 		if aim.length()<.2: aim=Vector3.RIGHT
 		var score:=v.normalized().dot(aim)-v.length()*.027
