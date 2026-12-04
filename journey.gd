@@ -40,7 +40,7 @@ var feedback:=true
 var tension:=AudioStreamPlayer.new()
 var camera_initialized:=false
 var zones:=[Vector3(-4,3.2,7.6),Vector3(-1.5,4.0,11),Vector3(-3.2,3.5,7.8),Vector3(-.5,4.6,12.5),Vector3(-5,3.2,7.4)]
-const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,-1),Vector3(50,-4.65,1)]
+const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,0),Vector3(50,-4.65,0)]
 
 func _ready():
 	settings.load("user://sundering.cfg")
@@ -219,6 +219,9 @@ func respawn():
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
 	hero.jumps_used=0
+	hero.swing_exit=false
+	hero.jump_buffer=0
+	hero.coyote=0
 	clear_touch()
 	last_run=1.0
 	camera_initialized=false
@@ -417,7 +420,7 @@ func _physics_process(dt:float):
 	hero.advance(dt)
 	for h in ruins.hazards:
 		if h[2]>0 and h[0].position.distance_to(hero.chest())<1.18 and hero.stagger<=0:
-			hero.velocity.z+=3.4 if hero.position.z>=h[0].position.z else -3.4
+			hero.velocity.x-=2.5
 			hero.stagger=.48
 			impact(hero.chest())
 	var x:=hero.position.x
@@ -426,11 +429,11 @@ func _physics_process(dt:float):
 	for i in ruins.rings.size():
 		var p:=ruins.rings[i]
 		var v:=p-hero.chest()
-		if ruins.strain[i]>=1.75 or v.length()>16 or (hero.tether and i==attached): continue
+		if ruins.strain[i]>=1.75 or v.length()>11.5 or (hero.tether and i==attached): continue
 		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
 		if aim.length()<.2: aim=Vector3.RIGHT
-		var score:=v.normalized().dot(aim)-v.length()*.027
-		if hero.tether and v.dot(aim)<0: continue
+		var score:=v.normalized().dot(aim)-v.length()*.045
+		if v.dot(aim)<-1.0: continue
 		if score>best:
 			best=score
 			candidate=i
