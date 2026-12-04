@@ -391,9 +391,11 @@ func camera_step(dt:float):
 	for i in 4:
 		var limit:float=[6,19,27,49][i]
 		offset=offset.lerp(zones[i+1],smoothstep(limit-2,limit+2,p.x))
-	if stage_id==2 and (hero.orbit or hero.turned): offset=Vector3(8,8,-8)
-	var focus:=p+ (Vector3(0,1.65,2) if hero.turned else Vector3(1.35,1.65,0))
-	var attention:=p+(Vector3(0,2,3) if hero.turned else Vector3(3,2,0))
+	if stage_id==2:
+		offset=Vector3(-4,4,9)
+		if hero.turned: offset=Vector3(0,4.5,8.5)
+	var focus:=p+ (Vector3(0,1.65,-2) if hero.turned else Vector3(1.35,1.65,0))
+	var attention:=p+(Vector3(0,2,-3) if hero.turned else Vector3(3,2,0))
 	if hero.tether: attention=hero.target
 	if candidate>=0 and candidate<ruins.rings.size():
 		attention=ruins.rings[candidate]
@@ -402,7 +404,7 @@ func camera_step(dt:float):
 	var close:=smoothstep(62,68,p.x)*(1-smoothstep(71,75,p.x))
 	offset+=Vector3(8*wide,2*wide,4*wide)
 	offset=offset.lerp(Vector3(-6,2.5,6.5),close)
-	offset.z=maxf(offset.z,absf(attention.x-p.x)*1.05)
+	if not hero.turned: offset.z=maxf(offset.z,absf(attention.x-p.x)*1.05)
 	var desired:=p+offset
 	var query:=PhysicsRayQueryParameters3D.create(focus,desired)
 	query.exclude=[hero.get_rid()]
@@ -484,7 +486,7 @@ func _physics_process(dt:float):
 		var screen_point:=cam.unproject_position(p)
 		var bounds:=get_viewport().get_visible_rect().size
 		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-45))
-	if hero.is_on_floor() and ((stage_id<2 and x>42) or (stage_id==2 and hero.turned and hero.position.z>19)):
+	if hero.is_on_floor() and ((stage_id<2 and x>42) or (stage_id==2 and hero.turned and hero.position.z< -19)):
 		Engine.time_scale=1
 		phase="end"
 		menu_page("THE EASTERN SANCTUARY","Passage cleared")
