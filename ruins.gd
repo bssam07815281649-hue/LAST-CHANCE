@@ -146,16 +146,17 @@ func build(level:int=0):
 	rng.seed=47391+level
 	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if level==0:
-		deck(-10,8,0,4.5,0)
-		deck(14,25,0,4.5,0)
-		deck(31,45,0,4.5,0)
-		deck(49,62,0,4.5,0)
+		deck(-10,8,0,5.5,0)
+		deck(16,28,0,5.5,0)
+		deck(36,48,0,5.5,0)
+		deck(56,72,0,5.5,0)
 	elif level==1:
 		deck(-10,8,0,4.5,0)
-		deck(14,19,0,4.5,.65)
-		deck(19,24,0,4.5,.65,true)
-		deck(30,36,0,4.5,-.7)
-		deck(39,45,0,4.5,.15)
+		deck(15,20,0,5,1.0)
+		deck(20,25,0,5,1.0,true)
+		deck(32,38,0,5,-1.2)
+		deck(41,46,0,5,-.2,true)
+		deck(49,58,0,5,.5)
 	else:
 		deck(-10,8,0,4.5,0)
 		var landing:=Node3D.new()
@@ -168,9 +169,9 @@ func build(level:int=0):
 				block(Vector3((i+.5)*1.5,-.25,(j-1.5)*1.125),Vector3(1.46,.25,1.08),stone.lightened(rng.randf_range(0,.12)))
 		finish(landing)
 		collider(Vector3(9,-1,0),Vector3(18,1,4.5),landing)
-	var anchors:Array[Vector3]=[Vector3(11,7.2,0),Vector3(28,7.2,0)]
-	if level==0: anchors.append(Vector3(47,7.0,0))
-	if level==1: anchors=[Vector3(11,7.5,0),Vector3(27,7.4,0)]
+	var anchors:Array[Vector3]=[Vector3(12,8.2,0),Vector3(32,8.2,0)]
+	if level==0: anchors.append(Vector3(52,8.2,0))
+	if level==1: anchors=[Vector3(11.5,8.0,0),Vector3(28.5,8.0,0)]
 	if level==2:
 		anchors=[Vector3(8,7.0,-5)]
 		for x in [-8,-2,4]:
@@ -184,13 +185,32 @@ func build(level:int=0):
 		for z in [-10,-15,-20]:
 			block(Vector3(13,-8,z),Vector3(5.0,7.3,2.0),basalt)
 		finish(self,true)
+	# Continuous architectural foundations beneath the playable terraces.
 	if level<2:
+		var spans:Array=[Vector2(-10,8),Vector2(16,28),Vector2(36,48),Vector2(56,72)] if level==0 else [Vector2(-10,8),Vector2(15,25),Vector2(32,38),Vector2(41,46),Vector2(49,58)]
+		for span in spans:
+			var mid:float=(span.x+span.y)*.5
+			var width:float=span.y-span.x
+			block(Vector3(mid,-12,0),Vector3(width-1,10,6.8),basalt)
+			for x in [span.x+1.5,span.y-1.5]:
+				column(Vector3(x,-12,-3.3),17,.85)
+			arch(Vector3(mid,2,-3.3),minf(4.0,width*.35),.65)
+			block(Vector3(mid,7,-3.3),Vector3(width,.65,2.0),trim)
+		finish(self)
 		for x in [-7,1,16,23,33,42]:
 			column(Vector3(x,-9,-3.8),14,.7)
 			block(Vector3(x,5,-3.8),Vector3(2.4,.55,2.4),trim)
 		for x in [-4,19,37]:
 			arch(Vector3(x,2.8,-4.5),3.0,.45)
 		finish(self)
+	if level==1:
+		for x in [18.0,23.0,35.0,44.0]:
+			var debris:=Node3D.new()
+			add_child(debris)
+			debris.position=Vector3(x,6,-2.8)
+			block(Vector3.ZERO,Vector3(1.1,1.5,1.2),stone)
+			finish(debris)
+			hazards.append([debris,debris.position,0.0])
 	for p in anchors:
 		var pivot:=Node3D.new()
 		add_child(pivot)
@@ -266,7 +286,8 @@ func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
 			sockets[i].hide()
 			impact.emit(rings[i])
 	for h in hazards:
-		if x<h[1].x-10.5 and h[2]==0: continue
+		if x<h[1].x-4.5 and h[2]==0: continue
+		if h[2]==0: impact.emit(h[1])
 		h[2]=minf(3,h[2]+dt)
 		h[0].position=h[1]+Vector3(0,-13*h[2]*h[2],0)
 		h[0].rotation.z=h[2]*2.8
@@ -281,7 +302,7 @@ func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
 	var sound:=false
 	for f in fractures:
 		var near_surface:=grounded and absf(pos.y-f[1].y)<.6
-		if not f[3] and x>=f[1].x+.25 and x<f[1].x+5 and near_surface:
+		if not f[3] and x>=f[1].x+.25 and x<f[1].x+5.5 and near_surface:
 			f[3]=true
 			f[4].show()
 			impact.emit(pos)
