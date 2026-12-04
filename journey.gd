@@ -189,7 +189,7 @@ func menu_page(kicker:String,heading:String):
 
 func title():
 	phase="title"
-	menu_page("THE SUNDERING / BUILD 1.3.1","LAST CHANCE")
+	menu_page("THE SUNDERING / BUILD 1.3.2","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
 	button("Stage 1 · Training",func():begin(0),menu)
@@ -226,7 +226,7 @@ func respawn():
 	Engine.time_scale=1
 	departure_pending=true
 	previous_x=SPAWNS[0].x
-	hero.position=SPAWNS[checkpoint]
+	hero.position=SPAWNS[0]
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
 	hero.jumps_used=0
@@ -470,7 +470,7 @@ func _physics_process(dt:float):
 	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.3.2"
 	if stage_id==2 and hero.orbit: status.text+="\nRelease when moving toward the next bridge"
 	elif stage_id==2 and hero.turned: status.text+="\nFollow the new path"
 	elif x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
