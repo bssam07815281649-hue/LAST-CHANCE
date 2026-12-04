@@ -189,7 +189,7 @@ func menu_page(kicker:String,heading:String):
 
 func title():
 	phase="title"
-	menu_page("THE SUNDERING / BUILD 1.3.2","LAST CHANCE")
+	menu_page("THE SUNDERING / BUILD 1.4.0","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
 	button("Stage 1 · Training",func():begin(0),menu)
@@ -393,11 +393,13 @@ func camera_step(dt:float):
 		offset=offset.lerp(zones[i+1],smoothstep(limit-2,limit+2,p.x))
 	if stage_id==2:
 		offset=Vector3(-4,4,9)
+		if hero.orbit: offset=Vector3(-3,6,12)
 		if hero.turned: offset=Vector3(0,4.5,8.5)
 	var focus:=p+ (Vector3(0,1.65,-2) if hero.turned else Vector3(1.35,1.65,0))
 	var attention:=p+(Vector3(0,2,-3) if hero.turned else Vector3(3,2,0))
 	if hero.tether: attention=hero.target
-	if candidate>=0 and candidate<ruins.rings.size():
+	if hero.orbit: attention=Vector3(13,1,-9)
+	if not hero.orbit and candidate>=0 and candidate<ruins.rings.size():
 		attention=ruins.rings[candidate]
 	focus=focus.lerp(attention,.35)
 	var wide:=smoothstep(43,49,p.x)*(1-smoothstep(59,65,p.x))
@@ -470,8 +472,11 @@ func _physics_process(dt:float):
 	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.3.2"
-	if stage_id==2 and hero.orbit: status.text+="\nRelease when moving toward the next bridge"
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.4.0"
+	if stage_id==2 and hero.orbit:
+		var tangent:=Vector3(sin(hero.orbit_angle),0,-cos(hero.orbit_angle))
+		var toward:=Vector3(13,hero.position.y,-9)-hero.position
+		status.text+="\nRELEASE NOW" if tangent.dot(toward.normalized())>.92 else "\nHold · wait for the bridge"
 	elif stage_id==2 and hero.turned: status.text+="\nFollow the new path"
 	elif x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
@@ -486,7 +491,7 @@ func _physics_process(dt:float):
 		var screen_point:=cam.unproject_position(p)
 		var bounds:=get_viewport().get_visible_rect().size
 		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-45))
-	if hero.is_on_floor() and ((stage_id<2 and x>42) or (stage_id==2 and hero.turned and hero.position.z< -19)):
+	if hero.is_on_floor() and ((stage_id<2 and x>(59 if stage_id==0 else 42)) or (stage_id==2 and hero.turned and hero.position.z< -21)):
 		Engine.time_scale=1
 		phase="end"
 		menu_page("THE EASTERN SANCTUARY","Passage cleared")
