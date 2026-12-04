@@ -5,6 +5,7 @@ var tether:=false
 var length:=0.0
 var direction:=Vector2.ZERO
 var jump_request:=false
+var jumps_used:=0
 var avatar:Node3D
 var skeleton:Skeleton3D
 var hand:BoneAttachment3D
@@ -61,6 +62,7 @@ func attach(p:Vector3):
 	target=p
 	length=maxf(1.6,chest().distance_to(p))
 	tether=true
+	jumps_used=1
 	flight=.10
 	line.show()
 
@@ -80,6 +82,7 @@ func advance(dt:float):
 			ledge=null
 			jump_request=false
 			velocity=Vector3(3.8,7.7,0)
+			jumps_used=1
 			climb_time=.32
 			grip_lock=.4
 		else:
@@ -88,6 +91,7 @@ func advance(dt:float):
 			if anim.current_animation!="Spellcast_Raise": anim.play("Spellcast_Raise",.1)
 			return
 	var grounded:=is_on_floor()
+	if grounded: jumps_used=0
 	stagger=maxf(0,stagger-dt)
 	if grounded and not tether:
 		var desired:=drive*(5.2 if stagger>0 else 8.4)
@@ -98,8 +102,10 @@ func advance(dt:float):
 	else:
 		velocity+=drive*(12.0 if tether else 5.5)*dt
 	velocity.y-=20*dt
-	if jump_request and grounded:
-		velocity.y=8.3
+	if jump_request and not tether and jumps_used<2:
+		if not grounded and jumps_used==0: jumps_used=1
+		velocity.y=8.3 if grounded else 7.7
+		jumps_used+=1
 	jump_request=false
 	if tether:
 		var delta_pos:=chest()+velocity*dt-target
