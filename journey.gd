@@ -189,7 +189,7 @@ func menu_page(kicker:String,heading:String):
 
 func title():
 	phase="title"
-	menu_page("THE SUNDERING / BUILD 1.4.0","LAST CHANCE")
+	menu_page("THE SUNDERING / BUILD 1.5.0","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
 	button("Stage 1 · Training",func():begin(0),menu)
@@ -393,7 +393,7 @@ func camera_step(dt:float):
 		offset=offset.lerp(zones[i+1],smoothstep(limit-2,limit+2,p.x))
 	if stage_id==2:
 		offset=Vector3(-4,4,9)
-		if hero.orbit: offset=Vector3(-3,6,12)
+		if hero.orbit: offset=Vector3(-3,7,15)
 		if hero.turned: offset=Vector3(0,4.5,8.5)
 	var focus:=p+ (Vector3(0,1.65,-2) if hero.turned else Vector3(1.35,1.65,0))
 	var attention:=p+(Vector3(0,2,-3) if hero.turned else Vector3(3,2,0))
@@ -407,6 +407,8 @@ func camera_step(dt:float):
 	offset+=Vector3(8*wide,2*wide,4*wide)
 	offset=offset.lerp(Vector3(-6,2.5,6.5),close)
 	if not hero.turned: offset.z=maxf(offset.z,absf(attention.x-p.x)*1.05)
+	if hero.tether and not hero.orbit:
+		offset=offset.lerp(Vector3(-3,5,13),.7)
 	var desired:=p+offset
 	var query:=PhysicsRayQueryParameters3D.create(focus,desired)
 	query.exclude=[hero.get_rid()]
@@ -414,7 +416,11 @@ func camera_step(dt:float):
 	if not hit.is_empty(): desired=hit.position+hit.normal*.26
 	cam.position=cam.position.lerp(desired,1-exp(-6*dt)) if camera_initialized else desired
 	cam.fov=lerpf(cam.fov,55.0 if slow>0 else 61.0,1-exp(-7*dt))
-	cam.look_at(focus+Vector3(sin(clock*81),cos(clock*72),0)*shake*.5)
+	var look:=focus+Vector3(sin(clock*81),cos(clock*72),0)*shake*.5
+	if camera_initialized and cam.position.distance_to(look)>.2:
+		var goal:=cam.global_transform.looking_at(look,Vector3.UP)
+		cam.global_basis=cam.global_basis.slerp(goal.basis,1-exp(-8*dt))
+	elif cam.position.distance_to(look)>.2: cam.look_at(look)
 	if candidate>=0:
 		var local:=cam.to_local(ruins.rings[candidate])
 		if local.z<-.1:
@@ -454,7 +460,7 @@ func _physics_process(dt:float):
 	for i in ruins.rings.size():
 		var p:=ruins.rings[i]
 		var v:=p-hero.chest()
-		if (stage_id==2 and hero.turned) or ruins.strain[i]>=1.75 or v.length()>(7.5 if stage_id==2 else 11.5) or (hero.tether and i==attached): continue
+		if (stage_id==2 and hero.turned) or ruins.strain[i]>=1.75 or v.length()>(10.5 if stage_id==2 else 14.0) or (hero.tether and i==attached): continue
 		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
 		if aim.length()<.2: aim=Vector3.RIGHT
 		var score:=v.normalized().dot(aim)-v.length()*.045
@@ -472,7 +478,7 @@ func _physics_process(dt:float):
 	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.4.0"
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.5.0"
 	if stage_id==2 and hero.orbit:
 		var tangent:=Vector3(sin(hero.orbit_angle),0,-cos(hero.orbit_angle))
 		var toward:=Vector3(13,hero.position.y,-9)-hero.position
