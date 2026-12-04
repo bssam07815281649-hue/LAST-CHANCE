@@ -57,11 +57,11 @@ func _ready():
 	sky.shader=preload("res://horizon.gdshader")
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("#c0d0ce")
+	env.ambient_light_color=Color("#d5e6ff")
 	env.ambient_light_energy=.50
 	env.fog_enabled=true
-	env.fog_light_color=Color("#8b9e9b")
-	env.fog_density=.008
+	env.fog_light_color=Color("#a0bed0")
+	env.fog_density=.005
 	env.fog_sky_affect=.18
 	var world:=WorldEnvironment.new()
 	world.environment=env
@@ -69,7 +69,7 @@ func _ready():
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-36,-52,0)
 	sun.light_color=Color("#ffe3ba")
-	sun.light_energy=.98
+	sun.light_energy=1.15
 	sun.directional_shadow_max_distance=47
 	sun.shadow_enabled=settings.get_value("options","shadows",true)
 	for player in [sound,ambience,music,tension]: add_child(player)
@@ -213,6 +213,7 @@ func respawn():
 	hero.position=SPAWNS[checkpoint]
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
+	hero.jumps_used=0
 	camera_initialized=false
 	camera_step(1)
 
@@ -415,7 +416,7 @@ func _physics_process(dt:float):
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
 	status.text=["THE WEST CAUSEWAY","THE BROKEN SPAN","THE FALLING GALLERY"][checkpoint]
-	if x<8: status.text+="\nDrag to run · Swipe up to jump · Touch to hook"
+	if x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
 	elif x>64 and x<71: status.text="LAST SPAN · Jump the breach"
