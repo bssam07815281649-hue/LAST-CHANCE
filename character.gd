@@ -34,6 +34,8 @@ var roll_time:=0.0
 var stagger:=0.0
 var grip_lock:=0.0
 var was_grounded:=false
+var jump_pose:=0.0
+var release_pose:=0.0
 
 func _ready():
 	var c:=CollisionShape3D.new()
@@ -74,7 +76,8 @@ func chest()->Vector3:
 func attach(p:Vector3):
 	ledge=null
 	target=p
-	length=maxf(1.6,chest().distance_to(p))
+	length=maxf(2.0,chest().distance_to(p))
+	velocity.y=maxf(velocity.y,1.8)
 	tether=true
 	swing_exit=false
 	jumps_used=1
@@ -86,7 +89,9 @@ func release():
 		velocity=Vector3(sin(orbit_angle),0,-cos(orbit_angle))*orbit_radius*1.65
 		velocity.y=3.4
 		orbit=false
-	if tether: swing_exit=true
+	if tether:
+		swing_exit=true
+		release_pose=.28
 	tether=false
 	line.hide()
 
@@ -144,6 +149,7 @@ func advance(dt:float):
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
 		velocity.y=FIRST_JUMP if first else SECOND_JUMP
+		jump_pose=.22 if first else .32
 		if not swing_exit and absf(drive.x)+absf(drive.z)>.1:
 			if turned and absf(velocity.z)<4.5: velocity.z=signf(drive.z)*4.5
 			elif not turned and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
@@ -158,9 +164,12 @@ func advance(dt:float):
 		var next:=Vector3(target.x+cos(orbit_angle)*orbit_radius,orbit_height,target.z+sin(orbit_angle)*orbit_radius)
 		velocity=(next-position)/dt
 	elif tether:
-		var delta_pos:=chest()+velocity*dt-target
+		var radial:=chest()-target
+		var tangent:=Vector3.RIGHT.slide(radial.normalized())
+		velocity+=tangent*direction.x*5.0*dt
+		var delta_pos:=radial+velocity*dt
 		if delta_pos.length()>length:
-			velocity=(target+delta_pos.normalized()*length-chest())/dt
+			velocity=(delta_pos.normalized()*length-radial)/dt
 	if tether and not orbit:
 		velocity=velocity.limit_length(SWING_SPEED)
 	elif not swing_exit:
@@ -184,6 +193,8 @@ func advance(dt:float):
 	var flat:=Vector2(velocity.x,velocity.z)
 	if flat.length()>.25:
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(flat.x,flat.y),1-exp(-10*dt))
+	jump_pose=maxf(0,jump_pose-dt)
+	release_pose=maxf(0,release_pose-dt)
 	var clip:="Idle"
 	anim.speed_scale=clampf(flat.length()/RUN_SPEED,.85,1.2) if is_on_floor() else 1.0
 	if tether:
@@ -213,7 +224,10 @@ func advance(dt:float):
 		avatar.rotation.z=lerpf(avatar.rotation.z,sin(stagger*25)*stagger,.2)
 		if not is_on_floor() and roll_time<=0:
 			avatar.rotation.x=clampf(-velocity.y*.035,-.32,.32)
-		if not is_on_floor(): clip="Jump_Start" if velocity.y>2 else "Jump_Idle"
+		if not is_on_floor():
+			clip="Jump_Start" if jump_pose>0 else "Jump_Idle"
+			if jumps_used==2 and jump_pose>0: avatar.rotation.x=-.65*sin(PI*jump_pose/.32)
+			if release_pose>0: avatar.rotation.x=-.38*sin(PI*release_pose/.28)
 		elif not was_grounded: landing=.13
 		if is_on_floor():
 			if landing>0: clip="Jump_Land"
