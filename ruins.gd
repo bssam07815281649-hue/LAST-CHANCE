@@ -145,12 +145,12 @@ func build():
 	deck(-10,-3,0,6,0,true)
 	deck(-3,3,0,6,0,true)
 	deck(3,9,0,6,0,true)
-	deck(19,28,-1,5,-.35,true)
-	deck(47,55,1,6,-4.8)
-	deck(55,61,1,5,-4.8,true)
-	deck(61,67,1,4.5,-4.8,true)
-	deck(67,69,1,5,-4.8,true)
-	deck(72,79,1,7,-4.8)
+	deck(18,28,0,4.5,-.35,true)
+	deck(46,55,0,4.5,-4.8)
+	deck(55,61,0,4.5,-4.8,true)
+	deck(61,67,0,4.5,-4.8,true)
+	deck(67,69,0,4.5,-4.8,true)
+	deck(72,79,0,5,-4.8)
 	# The gallery sheds a shaft and its capstones into the ravine.
 	for i in 7:
 		var pivot:=Node3D.new()
@@ -175,16 +175,16 @@ func build():
 	for x in [-2,74.5]:
 		block(Vector3(x,3.2 if x>40 else 7,-3.8),Vector3(9,1.0,2.2),stone)
 	finish(self,true)
-	for x in [13,34,43]:
-		var z:float=-.6 if x!=43 else .7
-		var y:float=6.8 if x!=34 else 7.4
+	for x in [13,33,41]:
+		var z:float=-.8 if x!=41 else .8
+		var y:float=4.8 if x!=33 else 5.3
 		var pivot:=Node3D.new()
 		add_child(pivot)
 		pivot.position=Vector3(x,-23,-5.2)
 		pillars.append(pivot)
 		strain.append(-1)
 		column(Vector3.ZERO,y+23,.88)
-		block(Vector3(0,y+23.3,2.5),Vector3(1.7,.7,6.3),basalt)
+		block(Vector3(0,y+23.3,(z+5.2)*.5),Vector3(1.7,.7,z+6.2),basalt)
 		finish(pivot)
 		rings.append(Vector3(x,y-.48,z))
 	# A vaulted aqueduct crosses the far ravine, beyond the playable causeway.
