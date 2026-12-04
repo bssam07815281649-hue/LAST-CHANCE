@@ -40,7 +40,7 @@ var previous_x:=-5.0
 var feedback:=true
 var tension:=AudioStreamPlayer.new()
 var camera_initialized:=false
-var zones:=[Vector3(-4,3.2,7.6),Vector3(-1.5,4.0,11),Vector3(-3.2,3.5,7.8),Vector3(-.5,4.6,12.5),Vector3(-5,3.2,7.4)]
+var zones:=[Vector3(-5,3.5,9),Vector3(-2,5,14),Vector3(-4,3.8,10),Vector3(2,6,15),Vector3(-5,4,10)]
 const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,0),Vector3(50,-4.65,0)]
 
 func _ready():
@@ -189,7 +189,7 @@ func menu_page(kicker:String,heading:String):
 
 func title():
 	phase="title"
-	menu_page("THE SUNDERING / BUILD 1.5.0","LAST CHANCE")
+	menu_page("THE SUNDERING / BUILD 1.6.0","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
 	button("Stage 1 · Training",func():begin(0),menu)
@@ -236,6 +236,8 @@ func respawn():
 	hero.turn_course=stage_id==2
 	hero.jump_buffer=0
 	hero.coyote=0
+	hero.jump_pose=0
+	hero.release_pose=0
 	clear_touch()
 	last_run=1.0
 	camera_initialized=false
@@ -344,10 +346,7 @@ func _input(e:InputEvent):
 					b.set_pressed_no_signal(false)
 					if not e.canceled and b.get_global_rect().has_point(e.position): b.pressed.emit()
 			if e.index==stick_id:
-				if not e.canceled and gesture=="pending" and not hero.tether and candidate>=0:
-					hook()
-					if hero.tether: release_at=Time.get_ticks_msec()+180
-				elif hero.tether:
+				if hero.tether:
 					let_go()
 				stick_id=-1
 				if e.canceled:
@@ -415,7 +414,8 @@ func camera_step(dt:float):
 	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty(): desired=hit.position+hit.normal*.26
 	cam.position=cam.position.lerp(desired,1-exp(-6*dt)) if camera_initialized else desired
-	cam.fov=lerpf(cam.fov,55.0 if slow>0 else 61.0,1-exp(-7*dt))
+	var cinematic_fov:=72.0 if hero.tether else (57.0 if slow>0 else 61.0)
+	cam.fov=lerpf(cam.fov,cinematic_fov,1-exp(-4*dt))
 	var look:=focus+Vector3(sin(clock*81),cos(clock*72),0)*shake*.5
 	if camera_initialized and cam.position.distance_to(look)>.2:
 		var goal:=cam.global_transform.looking_at(look,Vector3.UP)
@@ -478,7 +478,7 @@ func _physics_process(dt:float):
 	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.5.0"
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.6.0"
 	if stage_id==2 and hero.orbit:
 		var tangent:=Vector3(sin(hero.orbit_angle),0,-cos(hero.orbit_angle))
 		var toward:=Vector3(13,hero.position.y,-9)-hero.position
@@ -487,7 +487,7 @@ func _physics_process(dt:float):
 	elif x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
-	elif x>64 and x<71: status.text="LAST SPAN · Jump the breach"
+	elif stage_id==0 and x>56: status.text="FINAL TERRACE · Keep moving"
 	elif stage_id==1 and x>=19 and x<24: status.text="STONE IS GIVING WAY · Run and jump"
 	elif hero.tether and ruins.strain[attached]>1: status.text="ANCHOR BREAKING · Transfer or release"
 	marker.visible=candidate>=0
@@ -497,7 +497,7 @@ func _physics_process(dt:float):
 		var screen_point:=cam.unproject_position(p)
 		var bounds:=get_viewport().get_visible_rect().size
 		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-45))
-	if hero.is_on_floor() and ((stage_id<2 and x>(59 if stage_id==0 else 42)) or (stage_id==2 and hero.turned and hero.position.z< -21)):
+	if hero.is_on_floor() and ((stage_id<2 and x>(69 if stage_id==0 else 55)) or (stage_id==2 and hero.turned and hero.position.z< -21)):
 		Engine.time_scale=1
 		phase="end"
 		menu_page("THE EASTERN SANCTUARY","Passage cleared")
