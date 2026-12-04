@@ -22,6 +22,7 @@ var fingers:Dictionary={}
 var settings:=ConfigFile.new()
 var phase:="title"
 var checkpoint:=0
+var stage_id:=0
 var stick_id:=-1
 var stick:=Vector2.ZERO
 var stick_origin:=Vector2.ZERO
@@ -191,11 +192,21 @@ func title():
 	menu_page("THE SUNDERING     /     CHAPTER I","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
-	button("New journey",func():begin(0),menu)
+	button("Stage 1 · Training",func():begin(0),menu)
+	button("Stage 2 · Collapse",func():begin(1),menu)
+	button("Stage 3 · Circular turn",func():begin(2),menu)
 	button("Settings",options,menu)
 
 func begin(id:int):
-	checkpoint=clampi(id,0,2)
+	stage_id=clampi(id,0,2)
+	checkpoint=stage_id
+	remove_child(ruins)
+	ruins.queue_free()
+	ruins=preload("res://ruins.gd").new()
+	add_child(ruins)
+	ruins.build(stage_id)
+	ruins.impact.connect(impact)
+	candidate=-1
 	write_setting("journey","checkpoint",checkpoint)
 	respawn()
 	resume()
@@ -214,12 +225,15 @@ func respawn():
 	shake=0
 	Engine.time_scale=1
 	departure_pending=true
-	previous_x=SPAWNS[checkpoint].x
+	previous_x=SPAWNS[0].x
 	hero.position=SPAWNS[checkpoint]
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
 	hero.jumps_used=0
 	hero.swing_exit=false
+	hero.orbit=false
+	hero.turned=false
+	hero.turn_course=stage_id==2
 	hero.jump_buffer=0
 	hero.coyote=0
 	clear_touch()
@@ -272,6 +286,11 @@ func hook():
 		attached=candidate
 		ruins.used(attached)
 		hero.attach(ruins.rings[attached])
+		if stage_id==2:
+			var radial:=hero.position-hero.target
+			hero.orbit_radius=clampf(Vector2(radial.x,radial.z).length(),4.8,5.2)
+			hero.orbit_angle=atan2(radial.z,radial.x)
+			hero.orbit=true
 		bursts.burst(hero.target,true)
 		cue(preload("res://art/latch.ogg"))
 	elif hero.tether: hero.release()
@@ -371,8 +390,9 @@ func camera_step(dt:float):
 	for i in 4:
 		var limit:float=[6,19,27,49][i]
 		offset=offset.lerp(zones[i+1],smoothstep(limit-2,limit+2,p.x))
-	var focus:=p+Vector3(1.35,1.65,0)
-	var attention:=p+Vector3(3,2,0)
+	if stage_id==2 and (hero.orbit or hero.turned): offset=Vector3(8,8,-8)
+	var focus:=p+ (Vector3(0,1.65,2) if hero.turned else Vector3(1.35,1.65,0))
+	var attention:=p+(Vector3(0,2,3) if hero.turned else Vector3(3,2,0))
 	if hero.tether: attention=hero.target
 	if candidate>=0 and candidate<ruins.rings.size():
 		attention=ruins.rings[candidate]
@@ -444,14 +464,10 @@ func _physics_process(dt:float):
 	music.volume_db=move_toward(music.volume_db,2.0 if danger else -8.0,dt*9)
 	music.pitch_scale=move_toward(music.pitch_scale,1.12 if danger else .96,dt*.35)
 	ambience.volume_db=clampf(-9-hero.velocity.y*.65,-12,3)
-	if hero.is_on_floor():
-		var next:=2 if x>=48 else (1 if x>=20 else 0)
-		if next>checkpoint:
-			checkpoint=next
-			write_setting("journey","checkpoint",checkpoint)
+	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["THE WEST CAUSEWAY","THE BROKEN SPAN","THE FALLING GALLERY"][checkpoint]
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]
 	if x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
@@ -465,11 +481,12 @@ func _physics_process(dt:float):
 		var screen_point:=cam.unproject_position(p)
 		var bounds:=get_viewport().get_visible_rect().size
 		marker.position=Vector2(clampf(screen_point.x-12,12,bounds.x-36),clampf(screen_point.y-22,100,bounds.y-45))
-	if x>75 and hero.is_on_floor():
+	if hero.is_on_floor() and ((stage_id<2 and x>42) or (stage_id==2 and hero.turned and hero.position.z>19)):
 		Engine.time_scale=1
 		phase="end"
 		menu_page("THE EASTERN SANCTUARY","Passage cleared")
-		button("Play again",func():begin(0),menu)
+		if stage_id<2: button("Next stage",func():begin(stage_id+1),menu)
+		button("Play again",func():begin(stage_id),menu)
 		button("Main menu",title,menu)
 
 func _exit_tree():
