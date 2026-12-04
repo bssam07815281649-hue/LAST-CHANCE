@@ -5,9 +5,9 @@ void sky(){
 	float alt=max(EYEDIR.y,0.0);
 	vec2 uv=EYEDIR.xz/(alt+.12);
 	float cloud=n(uv*1.5)*.54+n(uv*3.3)*.28+n(uv*7.1)*.13+n(uv*15.4)*.05;
-	vec3 base=mix(vec3(.77,.66,.46),vec3(.23,.40,.52),smoothstep(0.0,.65,alt));
+	vec3 base=mix(vec3(.98,.78,.52),vec3(.16,.49,.76),smoothstep(0.0,.65,alt));
 	float haze=smoothstep(.40,.74,cloud)*smoothstep(-.05,.15,EYEDIR.y);
 	vec3 sunlight=normalize(vec3(.73,.17,-.67));
 	float sun=max(dot(EYEDIR,sunlight),0.0);
-	COLOR=mix(base,vec3(.86,.81,.69),haze*.8)+vec3(.55,.34,.12)*pow(sun,42.0)+vec3(1.,.87,.57)*smoothstep(.9990,.9996,sun);
+	COLOR=mix(base,vec3(.97,.91,.82),haze*.8)+vec3(.55,.34,.12)*pow(sun,42.0)+vec3(1.,.87,.57)*smoothstep(.9990,.9996,sun);
 }
