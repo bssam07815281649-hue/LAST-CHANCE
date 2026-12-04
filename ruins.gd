@@ -285,6 +285,18 @@ func build(level:int=0):
 func used(i:int):
 	pass
 
+func highlight_anchor(index:int, available:bool, attached:int=-1):
+	for i in sockets.size():
+		var material:=sockets[i].material_override as StandardMaterial3D
+		if not is_instance_valid(material): continue
+		var active:=i==index and available and i!=attached and strain[i]<1.75
+		var broken:=strain[i]>=1.75 or not sockets[i].visible
+		material.albedo_color=Color("#fff0a0") if active else (Color("#7d3f35") if broken else Color("#d49a45"))
+		material.emission_enabled=active
+		material.emission=Color("#ffd45c") if active else Color.BLACK
+		material.emission_energy_multiplier=2.6 if active else 0.0
+		sockets[i].scale=Vector3.ONE*(1.16+sin(Time.get_ticks_msec()*.006)*.06) if active else Vector3.ONE
+
 func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
 	var x:=pos.x
 	for i in pillars.size():
@@ -340,6 +352,7 @@ func reset_bridge():
 		sockets[i].show()
 		rings[i]=sockets[i].global_position
 		strain[i]=-1
+	highlight_anchor(-1,false)
 	for f in temple:
 		f[0].transform=Transform3D.IDENTITY
 		f[2]=0.0

@@ -13,11 +13,12 @@ var orbit:=false
 var orbit_angle:=0.0
 var orbit_radius:=5.0
 var orbit_height:=0.0
-const RUN_SPEED:=8.0
-const GRAVITY:=24.0
-const FIRST_JUMP:=8.8
-const SECOND_JUMP:=7.0
-const SWING_SPEED:=15.0
+const RUN_SPEED:=8.5
+const GRAVITY:=27.0
+const FIRST_JUMP:=9.4
+const SECOND_JUMP:=7.8
+const SWING_SPEED:=17.0
+const AIR_CONTROL:=8.0
 var jump_buffer:=0.0
 var coyote:=0.0
 var avatar:Node3D
@@ -25,6 +26,7 @@ var skeleton:Skeleton3D
 var hand:BoneAttachment3D
 var anim:AnimationPlayer
 var line:=MeshInstance3D.new()
+var rope_segments:Array[MeshInstance3D]=[]
 var landing:=0.0
 var flight:=0.0
 var ledge:Node3D
@@ -39,6 +41,7 @@ var release_pose:=0.0
 var grapple_pose:=0.0
 var slam_pose:=0.0
 var double_jump_used:=false
+var swing_time:=0.0
 
 func _ready():
 	var c:=CollisionShape3D.new()
@@ -72,6 +75,15 @@ func _ready():
 	add_child(line)
 	line.top_level=true
 	line.hide()
+	rope_segments.append(line)
+	for i in 7:
+		var segment:=MeshInstance3D.new()
+		segment.mesh=wire
+		segment.material_override=mat
+		segment.top_level=true
+		add_child(segment)
+		segment.hide()
+		rope_segments.append(segment)
 
 func chest()->Vector3:
 	return global_position+Vector3.UP*1.15
@@ -87,8 +99,9 @@ func attach(p:Vector3):
 	tether=true
 	swing_exit=false
 	grapple_pose=.42
+	swing_time=0.0
 	flight=.10
-	line.show()
+	for segment in rope_segments: segment.show()
 
 func release():
 	if orbit:
@@ -104,7 +117,7 @@ func release():
 		swing_exit=true
 		release_pose=.38
 	tether=false
-	line.hide()
+	for segment in rope_segments: segment.hide()
 
 func can_grapple()->bool:
 	return not tether and not is_on_floor() and double_jump_used
@@ -148,24 +161,25 @@ func advance(dt:float):
 		var desired:=drive*(4.5 if stagger>0 else RUN_SPEED)
 		var normal:=get_floor_normal()
 		if normal.y<.995: desired+=Vector3.DOWN.slide(normal)*15
-		velocity.x=move_toward(velocity.x,desired.x,(62.0 if drive.length()>.1 else 38.0)*dt)
-		velocity.z=move_toward(velocity.z,desired.z,33*dt)
+		velocity.x=move_toward(velocity.x,desired.x,(48.0 if drive.length()>.1 else 28.0)*dt)
+		velocity.z=move_toward(velocity.z,desired.z,28*dt)
 	else:
 		if tether:
-			velocity+=drive*5.0*dt
+			velocity+=drive*6.5*dt
 		elif drive.length()>.1 and not swing_exit:
-			velocity.x=move_toward(velocity.x,drive.x*RUN_SPEED,9*dt)
-			if turned: velocity.z=move_toward(velocity.z,drive.z*RUN_SPEED,9*dt)
+			velocity.x=move_toward(velocity.x,drive.x*RUN_SPEED,AIR_CONTROL*dt)
+			if turned: velocity.z=move_toward(velocity.z,drive.z*RUN_SPEED,AIR_CONTROL*dt)
 	if not tether and not swing_exit:
 		if turned: velocity.x=clampf((13.0-position.x)*12.0,-3.0,3.0)
 		else: velocity.z=clampf(-position.z*12.0,-3.0,3.0)
-	velocity.y-=GRAVITY*dt*(1.25 if velocity.y<0 and not tether else 1.0)
+		velocity.y-=GRAVITY*dt*(1.38 if velocity.y<0 and not tether else .92)
 	if jump_buffer>0 and not tether and jumps_used<2:
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
 		velocity.y=FIRST_JUMP if first else SECOND_JUMP
 		if not first: double_jump_used=true
 		jump_pose=.22 if first else .32
+		if not first: swing_exit=false
 		if not swing_exit and absf(drive.x)+absf(drive.z)>.1:
 			if turned and absf(velocity.z)<4.5: velocity.z=signf(drive.z)*4.5
 			elif not turned and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
@@ -209,6 +223,7 @@ func advance(dt:float):
 	climb_time=maxf(0,climb_time-dt)
 	grapple_pose=maxf(0,grapple_pose-dt)
 	slam_pose=maxf(0,slam_pose-dt)
+	if tether: swing_time+=dt
 	avatar.rotation.x=TAU*(1-roll_time/.34) if roll_time>0 else -.28*climb_time/.32
 	avatar.position.y=sin(PI*roll_time/.34)*.65
 	var impact_scale:=1.0-sin(PI*slam_pose/.26)*.10 if slam_pose>0 else 1.0
@@ -223,27 +238,34 @@ func advance(dt:float):
 	if tether:
 		clip="Spellcast_Raise" if grapple_pose>0 else "Jump_Idle"
 		avatar.rotation.z=lerpf(avatar.rotation.z,clampf(velocity.x*.026,-.45,.45),.13)
-		avatar.rotation.x=lerpf(avatar.rotation.x,-.28,1-exp(-8*dt))
-		avatar.position.y=sin(Time.get_ticks_msec()*.012)*.035
+		avatar.rotation.x=lerpf(avatar.rotation.x,-.28-clampf(velocity.y*.012,-.12,.16),1-exp(-8*dt))
+		avatar.position.y=sin(swing_time*8.0)*.035
 		var arm:=skeleton.find_bone("upperarm.r")
 		if arm>=0:
-			var pose:=skeleton.get_bone_global_pose(arm)
-			var local:=skeleton.to_local(target)-pose.origin
-			var elbow:=skeleton.find_bone("lowerarm.r")
-			var current:=skeleton.get_bone_global_pose(elbow).origin-pose.origin
-			if current.length()>.001 and local.length()>.001:
-				pose.basis=Basis(Quaternion(current.normalized(),local.normalized()))*pose.basis
-				skeleton.set_bone_global_pose_override(arm,pose,.92,true)
+				var pose:=skeleton.get_bone_global_pose(arm)
+				var local:=skeleton.to_local(target)-pose.origin
+				var elbow:=skeleton.find_bone("lowerarm.r")
+				var current:=skeleton.get_bone_global_pose(elbow).origin-pose.origin
+				if current.length()>.001 and local.length()>.001:
+					pose.basis=Basis(Quaternion(current.normalized(),local.normalized()))*pose.basis
+					skeleton.set_bone_global_pose_override(arm,pose,.92,true)
 		var from:=hand.global_position
-		var dist:=from.distance_to(target)
 		flight=maxf(0,flight-dt)
-		var tip:=from.lerp(target,1-flight/.101)
-		line.global_position=(from+tip)*.5
-		var axis:=(target-from).normalized()
-		var side:=axis.cross(Vector3.FORWARD)
-		if side.length()<.01: side=Vector3.RIGHT
-		side=side.normalized()
-		line.global_basis=Basis(side,axis*maxf(.01,dist*(1-flight/.101)),side.cross(axis))
+		var tip:=from.lerp(target,clampf(1-flight/.101,0.0,1.0))
+		var rope_to:=tip
+		for i in rope_segments.size():
+			var a:=from.lerp(rope_to,float(i)/rope_segments.size())
+			var b:=from.lerp(rope_to,float(i+1)/rope_segments.size())
+			var curve:=sin(PI*(float(i)+.5)/rope_segments.size())*minf(.30,velocity.length()*.012)
+			a+=Vector3.DOWN*curve
+			b+=Vector3.DOWN*curve
+			var axis:=(b-a).normalized()
+			var side:=axis.cross(Vector3.FORWARD)
+			if side.length()<.01: side=Vector3.RIGHT
+			side=side.normalized()
+			var segment:=rope_segments[i]
+			segment.global_position=(a+b)*.5
+			segment.global_basis=Basis(side,axis*maxf(.01,a.distance_to(b)),side.cross(axis))
 	else:
 		skeleton.clear_bones_global_pose_override()
 		avatar.rotation.z=lerpf(avatar.rotation.z,sin(stagger*25)*stagger,.2)

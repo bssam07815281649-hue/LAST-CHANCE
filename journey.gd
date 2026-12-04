@@ -42,6 +42,7 @@ var tension:=AudioStreamPlayer.new()
 var camera_initialized:=false
 var last_grounded:=false
 var last_tether:=false
+var last_double_jump:=false
 var shot_blend:=0.0
 var zones:=[Vector3(-5,3.5,9),Vector3(-2,5,14),Vector3(-4,3.8,10),Vector3(2,6,15),Vector3(-5,4,10)]
 const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,0),Vector3(50,-4.65,0)]
@@ -248,6 +249,7 @@ func respawn():
 	shot_blend=0
 	last_grounded=false
 	last_tether=false
+	last_double_jump=false
 	camera_step(1)
 
 func resume():
@@ -425,7 +427,9 @@ func camera_step(dt:float):
 	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty(): desired=hit.position+hit.normal*.26
 	cam.position=cam.position.lerp(desired,1-exp(-6*dt)) if camera_initialized else desired
+	var speed_fov:=clampf(hero.velocity.length()/18.0,0.0,1.0)
 	var cinematic_fov:=lerpf(58.0,70.0,shot_blend)
+	cinematic_fov+=speed_fov*4.5
 	cam.fov=lerpf(cam.fov,cinematic_fov,1-exp(-4*dt))
 	var look:=focus+Vector3(sin(clock*81),cos(clock*72),0)*shake*.5
 	if camera_initialized and cam.position.distance_to(look)>.2:
@@ -463,12 +467,18 @@ func _physics_process(dt:float):
 	hero.advance(dt)
 	if hero.is_on_floor() and not last_grounded and before_y < -3.0:
 		bursts.burst(hero.position)
-		shake=maxf(shake,.07)
+		shake=maxf(shake,.09 if before_y > -8.0 else .18)
+		if before_y < -8.0: slow=.08
 	if last_tether and not hero.tether:
 		bursts.burst(hero.chest(),true)
+		shake=maxf(shake,.13)
 		slow=.12
+	if hero.double_jump_used and not last_double_jump:
+		bursts.burst(hero.chest(),true)
+		shake=maxf(shake,.08)
 	last_grounded=hero.is_on_floor()
 	last_tether=hero.tether
+	last_double_jump=hero.double_jump_used
 	for h in ruins.hazards:
 		if h[2]>0 and h[0].position.distance_to(hero.chest())<1.18 and hero.stagger<=0:
 			hero.velocity.x-=2.5
@@ -489,6 +499,7 @@ func _physics_process(dt:float):
 		if score>best:
 			best=score
 			candidate=i
+	ruins.highlight_anchor(candidate,hero.can_grapple(),attached)
 	if (previous_x<8 and x>=8) or (previous_x<68 and x>=68): slow=.20
 	previous_x=x
 	var danger:=hero.tether or (x>1 and x<72)
@@ -505,6 +516,7 @@ func _physics_process(dt:float):
 		var toward:=Vector3(13,hero.position.y,-9)-hero.position
 		status.text+="\nRELEASE NOW" if tangent.dot(toward.normalized())>.92 else "\nHold · wait for the bridge"
 	elif stage_id==2 and hero.turned: status.text+="\nFollow the new path"
+	elif hero.double_jump_used and not hero.tether: status.text+="\nTouch a glowing anchor to grapple"
 	elif x<8: status.text+="\nDrag to run · Swipe up twice, then touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
