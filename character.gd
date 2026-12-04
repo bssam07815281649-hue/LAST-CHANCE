@@ -7,6 +7,11 @@ var direction:=Vector2.ZERO
 var jump_request:=false
 var jumps_used:=0
 var swing_exit:=false
+var turn_course:=false
+var turned:=false
+var orbit:=false
+var orbit_angle:=0.0
+var orbit_radius:=5.0
 const RUN_SPEED:=7.5
 const GRAVITY:=23.0
 const FIRST_JUMP:=7.4
@@ -75,12 +80,17 @@ func attach(p:Vector3):
 	line.show()
 
 func release():
+	if orbit:
+		velocity=Vector3(-sin(orbit_angle),0,cos(orbit_angle))*9.0
+		velocity.y=2.5
+		orbit=false
 	if tether: swing_exit=true
 	tether=false
 	line.hide()
 
 func advance(dt:float):
 	var drive:=Vector3(direction.x,0,direction.y if tether else 0.0)
+	if turned and not tether: drive=Vector3(0,0,direction.x)
 	grip_lock=maxf(0,grip_lock-dt)
 	if is_instance_valid(ledge):
 		var edge:=ledge.to_global(grip)
@@ -101,7 +111,10 @@ func advance(dt:float):
 			return
 	var grounded:=is_on_floor()
 	if grounded:
-		if absf(position.z)<.65: swing_exit=false
+		if turn_course and position.z>=8 and absf(position.x-13)<2.1:
+			turned=true
+			swing_exit=false
+		elif absf(position.z)<.65: swing_exit=false
 		jumps_used=0
 		coyote=.12
 	else:
@@ -120,8 +133,10 @@ func advance(dt:float):
 			velocity+=drive*12.0*dt
 		elif drive.length()>.1:
 			velocity.x=move_toward(velocity.x,drive.x*RUN_SPEED,9*dt)
+			if turned: velocity.z=move_toward(velocity.z,drive.z*RUN_SPEED,9*dt)
 	if not tether and not swing_exit:
-		velocity.z=clampf(-position.z*12.0,-3.0,3.0)
+		if turned: velocity.x=clampf((13.0-position.x)*12.0,-3.0,3.0)
+		else: velocity.z=clampf(-position.z*12.0,-3.0,3.0)
 	velocity.y-=GRAVITY*dt
 	if jump_buffer>0 and not tether and jumps_used<2:
 		var first:=grounded or (coyote>0 and jumps_used==0)
@@ -132,11 +147,15 @@ func advance(dt:float):
 		jump_buffer=0
 		coyote=0
 	jump_request=false
-	if tether:
+	if orbit:
+		orbit_angle+=1.65*dt
+		var next:=Vector3(target.x+cos(orbit_angle)*orbit_radius,target.y-3.0,target.z+sin(orbit_angle)*orbit_radius)
+		velocity=(next-position)/dt
+	elif tether:
 		var delta_pos:=chest()+velocity*dt-target
 		if delta_pos.length()>length:
 			velocity=(target+delta_pos.normalized()*length-chest())/dt
-	if tether:
+	if tether and not orbit:
 		velocity=velocity.limit_length(15.0)
 	elif not swing_exit:
 		velocity.x=clampf(velocity.x,-RUN_SPEED,RUN_SPEED)
