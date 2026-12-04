@@ -6,6 +6,8 @@ var length:=0.0
 var direction:=Vector2.ZERO
 var jump_request:=false
 var jumps_used:=0
+var jump_buffer:=0.0
+var coyote:=0.0
 var avatar:Node3D
 var skeleton:Skeleton3D
 var hand:BoneAttachment3D
@@ -91,21 +93,35 @@ func advance(dt:float):
 			if anim.current_animation!="Spellcast_Raise": anim.play("Spellcast_Raise",.1)
 			return
 	var grounded:=is_on_floor()
-	if grounded: jumps_used=0
+	if grounded:
+		jumps_used=0
+		coyote=.12
+	else:
+		coyote=maxf(0,coyote-dt)
+	if jump_request: jump_buffer=.14
+	else: jump_buffer=maxf(0,jump_buffer-dt)
 	stagger=maxf(0,stagger-dt)
 	if grounded and not tether:
-		var desired:=drive*(5.2 if stagger>0 else 8.4)
+		var desired:=drive*(7.0 if stagger>0 else 11.5)
 		var normal:=get_floor_normal()
 		if normal.y<.995: desired+=Vector3.DOWN.slide(normal)*15
-		velocity.x=move_toward(velocity.x,desired.x,33*dt)
+		velocity.x=move_toward(velocity.x,desired.x,(62.0 if drive.length()>.1 else 38.0)*dt)
 		velocity.z=move_toward(velocity.z,desired.z,33*dt)
 	else:
-		velocity+=drive*(12.0 if tether else 5.5)*dt
-	velocity.y-=20*dt
-	if jump_request and not tether and jumps_used<2:
-		if not grounded and jumps_used==0: jumps_used=1
-		velocity.y=8.3 if grounded else 7.7
+		if tether:
+			velocity+=drive*19.0*dt
+		elif drive.length()>.1:
+			velocity.x=move_toward(velocity.x,drive.x*12.0,24*dt)
+			velocity.z=move_toward(velocity.z,drive.z*12.0,24*dt)
+	velocity.y-=18*dt
+	if jump_buffer>0 and not tether and jumps_used<2:
+		var first:=grounded or (coyote>0 and jumps_used==0)
+		if not first and jumps_used==0: jumps_used=1
+		velocity.y=9.5 if first else 9.0
+		if absf(drive.x)>.1 and absf(velocity.x)<7: velocity.x=signf(drive.x)*7
 		jumps_used+=1
+		jump_buffer=0
+		coyote=0
 	jump_request=false
 	if tether:
 		var delta_pos:=chest()+velocity*dt-target
@@ -163,4 +179,4 @@ func advance(dt:float):
 			elif flat.length()>.4: clip="Walking_A"
 	landing=maxf(0,landing-dt)
 	was_grounded=is_on_floor()
-	if anim.current_animation!=clip: anim.play(clip,.12)
+	if anim.current_animation!=clip: anim.play(clip,.08)
