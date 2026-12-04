@@ -168,11 +168,11 @@ func build(level:int=0):
 				block(Vector3((i+.5)*1.5,-.25,(j-1.5)*1.125),Vector3(1.46,.25,1.08),stone.lightened(rng.randf_range(0,.12)))
 		finish(landing)
 		collider(Vector3(9,-1,0),Vector3(18,1,4.5),landing)
-	var anchors:Array[Vector3]=[Vector3(11,4.2,0),Vector3(28,4.2,0)]
-	if level==0: anchors.append(Vector3(47,4.0,0))
-	if level==1: anchors=[Vector3(11,4.5,0),Vector3(27,4.4,0)]
+	var anchors:Array[Vector3]=[Vector3(11,7.2,0),Vector3(28,7.2,0)]
+	if level==0: anchors.append(Vector3(47,7.0,0))
+	if level==1: anchors=[Vector3(11,7.5,0),Vector3(27,7.4,0)]
 	if level==2:
-		anchors=[Vector3(8,3.8,-5)]
+		anchors=[Vector3(8,7.0,-5)]
 		for x in [-8,-2,4]:
 			for z in [-3.6,3.6]:
 				column(Vector3(x,-8,z),13,.65)
@@ -218,9 +218,37 @@ func build(level:int=0):
 		pivot.add_child(ring)
 		ring.global_position=p
 		sockets.append(ring)
-	for i in 30:
-		crag(Vector3(rng.randf_range(-40,65),-24,rng.randf_range(-55,-12)),rng.randf_range(3,9),rng.randf_range(12,29),basalt.lerp(moss,rng.randf()))
+	for i in 65:
+		crag(Vector3(rng.randf_range(-40,65),-24,rng.randf_range(-90,-15)),rng.randf_range(3,9),rng.randf_range(12,29),basalt.lerp(moss,rng.randf()))
 	finish(self)
+	# Forest canopy below the traversal lane, using inexpensive primitive meshes.
+	for i in 70:
+		var x:=rng.randf_range(-25,75)
+		var z:=rng.randf_range(-45,-10)
+		var y:=rng.randf_range(-18,-12)
+		var trunk:=MeshInstance3D.new()
+		var cylinder:=CylinderMesh.new()
+		cylinder.top_radius=.16
+		cylinder.bottom_radius=.35
+		cylinder.height=4.0
+		trunk.mesh=cylinder
+		var bark:=StandardMaterial3D.new()
+		bark.albedo_color=Color("#66503c")
+		trunk.material_override=bark
+		add_child(trunk)
+		trunk.position=Vector3(x,y,z)
+		var crown:=MeshInstance3D.new()
+		var cone:=CylinderMesh.new()
+		cone.top_radius=0.0
+		cone.bottom_radius=2.1
+		cone.height=5.0
+		cone.radial_segments=7
+		crown.mesh=cone
+		var leaves:=StandardMaterial3D.new()
+		leaves.albedo_color=moss.darkened(rng.randf_range(0,.3))
+		crown.material_override=leaves
+		add_child(crown)
+		crown.position=Vector3(x,y+3.5,z)
 
 func used(i:int):
 	pass
