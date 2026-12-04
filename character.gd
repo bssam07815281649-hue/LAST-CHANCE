@@ -36,6 +36,9 @@ var grip_lock:=0.0
 var was_grounded:=false
 var jump_pose:=0.0
 var release_pose:=0.0
+var grapple_pose:=0.0
+var slam_pose:=0.0
+var double_jump_used:=false
 
 func _ready():
 	var c:=CollisionShape3D.new()
@@ -83,7 +86,7 @@ func attach(p:Vector3):
 	if not turn_course: velocity.z=0
 	tether=true
 	swing_exit=false
-	jumps_used=1
+	grapple_pose=.42
 	flight=.10
 	line.show()
 
@@ -93,10 +96,18 @@ func release():
 		velocity.y=4.0
 		orbit=false
 	if tether:
+		var radial:Vector3=(chest()-target).normalized()
+		var tangent:=velocity.slide(radial)
+		if tangent.length()<.2: tangent=Vector3.RIGHT.slide(radial)
+		if tangent.length()>.01:
+			velocity=tangent.normalized()*minf(SWING_SPEED*1.18,maxf(7.0,tangent.length()+5.0))+Vector3.UP*maxf(2.4,velocity.y)
 		swing_exit=true
-		release_pose=.28
+		release_pose=.38
 	tether=false
 	line.hide()
+
+func can_grapple()->bool:
+	return not tether and not is_on_floor() and double_jump_used
 
 func advance(dt:float):
 	var drive:=Vector3(direction.x,0,0)
@@ -121,6 +132,7 @@ func advance(dt:float):
 			return
 	var grounded:=is_on_floor()
 	if grounded:
+		double_jump_used=false
 		if turn_course and position.z<=-6.2 and absf(position.x-13)<2.1:
 			turned=true
 			swing_exit=false
@@ -152,6 +164,7 @@ func advance(dt:float):
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
 		velocity.y=FIRST_JUMP if first else SECOND_JUMP
+		if not first: double_jump_used=true
 		jump_pose=.22 if first else .32
 		if not swing_exit and absf(drive.x)+absf(drive.z)>.1:
 			if turned and absf(velocity.z)<4.5: velocity.z=signf(drive.z)*4.5
@@ -189,11 +202,17 @@ func advance(dt:float):
 		if not hit.is_empty() and hit.normal.y>.82:
 			ledge=hit.collider
 			grip=ledge.to_local(hit.position)
-	if not was_grounded and is_on_floor() and descent < -8: roll_time=.34
+	if not was_grounded and is_on_floor() and descent < -8:
+		roll_time=.34
+		slam_pose=.26
 	roll_time=maxf(0,roll_time-dt)
 	climb_time=maxf(0,climb_time-dt)
+	grapple_pose=maxf(0,grapple_pose-dt)
+	slam_pose=maxf(0,slam_pose-dt)
 	avatar.rotation.x=TAU*(1-roll_time/.34) if roll_time>0 else -.28*climb_time/.32
 	avatar.position.y=sin(PI*roll_time/.34)*.65
+	var impact_scale:=1.0-sin(PI*slam_pose/.26)*.10 if slam_pose>0 else 1.0
+	avatar.scale=Vector3(1.0+(.08 if slam_pose>0 else 0.0),impact_scale,1.0+(.08 if slam_pose>0 else 0.0))
 	var flat:=Vector2(velocity.x,velocity.z)
 	if flat.length()>.25:
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(flat.x,flat.y),1-exp(-10*dt))
@@ -202,8 +221,10 @@ func advance(dt:float):
 	var clip:="Idle"
 	anim.speed_scale=clampf(flat.length()/RUN_SPEED,.85,1.2) if is_on_floor() else 1.0
 	if tether:
-		clip="Jump_Idle"
+		clip="Spellcast_Raise" if grapple_pose>0 else "Jump_Idle"
 		avatar.rotation.z=lerpf(avatar.rotation.z,clampf(velocity.x*.026,-.45,.45),.13)
+		avatar.rotation.x=lerpf(avatar.rotation.x,-.28,1-exp(-8*dt))
+		avatar.position.y=sin(Time.get_ticks_msec()*.012)*.035
 		var arm:=skeleton.find_bone("upperarm.r")
 		if arm>=0:
 			var pose:=skeleton.get_bone_global_pose(arm)
@@ -228,10 +249,12 @@ func advance(dt:float):
 		avatar.rotation.z=lerpf(avatar.rotation.z,sin(stagger*25)*stagger,.2)
 		if not is_on_floor() and roll_time<=0:
 			avatar.rotation.x=clampf(-velocity.y*.035,-.32,.32)
-		if not is_on_floor():
-			clip="Jump_Start" if jump_pose>0 else "Jump_Idle"
-			if jumps_used==2 and jump_pose>0: avatar.rotation.x=-.65*sin(PI*jump_pose/.32)
-			if release_pose>0: avatar.rotation.x=-.38*sin(PI*release_pose/.28)
+			if not is_on_floor():
+				clip="Jump_Start" if jump_pose>0 else "Jump_Idle"
+				if jumps_used==2 and jump_pose>0: avatar.rotation.x=-.65*sin(PI*jump_pose/.32)
+				if release_pose>0:
+					clip="Jump_Start"
+					avatar.rotation.x=-.38*sin(PI*release_pose/.38)
 		elif not was_grounded: landing=.13
 		if is_on_floor():
 			if landing>0: clip="Jump_Land"

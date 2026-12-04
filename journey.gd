@@ -233,6 +233,7 @@ func respawn():
 	hero.velocity=Vector3.ZERO
 	hero.jump_request=false
 	hero.jumps_used=0
+	hero.double_jump_used=false
 	hero.swing_exit=false
 	hero.orbit=false
 	hero.turned=false
@@ -290,7 +291,7 @@ func let_go():
 
 func hook():
 	if phase!="play": return
-	if candidate>=0:
+	if candidate>=0 and hero.can_grapple():
 		attached=candidate
 		ruins.used(attached)
 		hero.attach(ruins.rings[attached])
@@ -480,6 +481,7 @@ func _physics_process(dt:float):
 		var p:=ruins.rings[i]
 		var v:=p-hero.chest()
 		if (stage_id==2 and hero.turned) or ruins.strain[i]>=1.75 or v.length()>(10.5 if stage_id==2 else 14.0) or (hero.tether and i==attached): continue
+		if not hero.can_grapple(): continue
 		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
 		if aim.length()<.2: aim=Vector3.RIGHT
 		var score:=v.normalized().dot(aim)-v.length()*.045
@@ -503,7 +505,7 @@ func _physics_process(dt:float):
 		var toward:=Vector3(13,hero.position.y,-9)-hero.position
 		status.text+="\nRELEASE NOW" if tangent.dot(toward.normalized())>.92 else "\nHold · wait for the bridge"
 	elif stage_id==2 and hero.turned: status.text+="\nFollow the new path"
-	elif x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
+	elif x<8: status.text+="\nDrag to run · Swipe up twice, then touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
 	elif stage_id==0 and x>56: status.text="FINAL TERRACE · Keep moving"
