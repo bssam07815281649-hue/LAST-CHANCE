@@ -12,10 +12,10 @@ var strain:Array[float]=[]
 var hazards:Array=[]
 var temple:Array=[]
 var rings: Array[Vector3] = []
-var stone := Color("#777064")
-var trim := Color("#ad9168")
-var basalt := Color("#414c49")
-var moss := Color("#526047")
+var stone := Color("#a28a70")
+var trim := Color("#d6b47a")
+var basalt := Color("#526e78")
+var moss := Color("#56834c")
 
 func face(a: Vector3,b: Vector3,c: Vector3,col: Color):
 	var n := (c-a).cross(b-a).normalized()
@@ -63,13 +63,15 @@ func collider(at:Vector3,size:Vector3, parent:Node3D):
 	body.add_child(c)
 	body.position=at+Vector3.UP*size.y*.5
 
-func finish(parent:Node3D):
+func finish(parent:Node3D, solid:=false):
 	var m:=MeshInstance3D.new()
 	m.mesh=batch.commit()
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://masonry.gdshader")
 	m.material_override=mat
 	parent.add_child(m)
+	if solid:
+		m.create_trimesh_collision()
 	batch=SurfaceTool.new()
 	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -95,7 +97,7 @@ func deck(x1:float,x2:float,z:float,w:float,y:float,weak:=false):
 				block(post+Vector3.UP*.21,Vector3(.5,.64,.52),basalt)
 				if j==0: block(post+Vector3(length*.25,.79,0),Vector3(length*.51,.20,.54),stone)
 	collider(Vector3(length/2,-1,0),Vector3(length,1,w),holder)
-	finish(holder)
+	finish(holder,true)
 	if weak:
 		var crack:=Node3D.new()
 		holder.add_child(crack)
@@ -162,7 +164,7 @@ func build():
 			rest.y+=6.9+rng.randf_range(.1,.6)
 			pivot.position=rest
 			crag(Vector3.ZERO,.45,rng.randf_range(.38,.77),stone)
-		finish(pivot)
+		finish(pivot,true)
 		falling_stone.append([pivot,rest,0.0,i])
 	for x in [-8,2,21,26,49,53,70,77]:
 		for z in [-1.8,1.8]:
@@ -172,7 +174,7 @@ func build():
 		if x>=72: column(Vector3(x,-4.8,4.2),7.6,.62)
 	for x in [-2,74.5]:
 		block(Vector3(x,3.2 if x>40 else 7,-3.8),Vector3(9,1.0,2.2),stone)
-	finish(self)
+	finish(self,true)
 	for x in [13,34,43]:
 		var z:float=-.6 if x!=43 else .7
 		var y:float=6.8 if x!=34 else 7.4
@@ -197,7 +199,7 @@ func build():
 		block(Vector3(sx+5,9.95,-19),Vector3(10.1,.58,3.8),stone)
 		if span%3!=1:
 			block(Vector3(sx+2,10.54,-19),Vector3(3.9,.52,.7),trim)
-		finish(span_root)
+		finish(span_root,true)
 		temple.append([span_root,sx,0.0])
 	for i in 4:
 		var rock:=Node3D.new()
@@ -205,7 +207,7 @@ func build():
 		var at:=Vector3(30+i*4.2,10+i%2,-.9 if i%2==0 else 1.35)
 		rock.position=at
 		crag(Vector3.ZERO,.67,1.05,stone)
-		finish(rock)
+		finish(rock,true)
 		hazards.append([rock,at,0.0])
 	for i in 45:
 		var x:=rng.randf_range(-110,160)
@@ -218,7 +220,7 @@ func build():
 		var p:=Vector3(x,-18+rng.randf_range(-2,2),z)
 		lathe(p,[Vector2(.18,0),Vector2(.12,h*.7)],5,stone)
 		for j in 3:
-			lathe(p+Vector3.UP*(h*(.2+j*.19)),[Vector2(h*(.28-j*.05),0),Vector2(0,h*.45)],7,Color("#354e3b"))
+			lathe(p+Vector3.UP*(h*(.2+j*.19)),[Vector2(h*(.28-j*.05),0),Vector2(0,h*.45)],7,Color("#38784b"))
 	finish(self)
 	for p in rings:
 		var ring:=MeshInstance3D.new()
