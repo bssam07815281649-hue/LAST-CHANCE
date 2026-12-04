@@ -147,9 +147,9 @@ func build(level:int=0):
 	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if level==0:
 		deck(-10,8,0,5.5,0)
-		deck(16,28,0,5.5,0)
-		deck(36,48,0,5.5,0)
-		deck(56,72,0,5.5,0)
+		deck(15,28,0,5.5,0)
+		deck(35,48,0,5.5,0)
+		deck(55,72,0,5.5,0)
 	elif level==1:
 		deck(-10,8,0,4.5,0)
 		deck(15,20,0,5,1.0)
@@ -169,8 +169,8 @@ func build(level:int=0):
 				block(Vector3((i+.5)*1.5,-.25,(j-1.5)*1.125),Vector3(1.46,.25,1.08),stone.lightened(rng.randf_range(0,.12)))
 		finish(landing)
 		collider(Vector3(9,-1,0),Vector3(18,1,4.5),landing)
-	var anchors:Array[Vector3]=[Vector3(12,8.2,0),Vector3(32,8.2,0)]
-	if level==0: anchors.append(Vector3(52,8.2,0))
+	var anchors:Array[Vector3]=[Vector3(11.5,8.2,0),Vector3(31.5,8.2,0)]
+	if level==0: anchors.append(Vector3(51.5,8.2,0))
 	if level==1: anchors=[Vector3(11.5,8.0,0),Vector3(28.5,8.0,0)]
 	if level==2:
 		anchors=[Vector3(8,7.0,-5)]
@@ -187,7 +187,7 @@ func build(level:int=0):
 		finish(self,true)
 	# Continuous architectural foundations beneath the playable terraces.
 	if level<2:
-		var spans:Array=[Vector2(-10,8),Vector2(16,28),Vector2(36,48),Vector2(56,72)] if level==0 else [Vector2(-10,8),Vector2(15,25),Vector2(32,38),Vector2(41,46),Vector2(49,58)]
+		var spans:Array=[Vector2(-10,8),Vector2(15,28),Vector2(35,48),Vector2(55,72)] if level==0 else [Vector2(-10,8),Vector2(15,25),Vector2(32,38),Vector2(41,46),Vector2(49,58)]
 		for span in spans:
 			var mid:float=(span.x+span.y)*.5
 			var width:float=span.y-span.x
@@ -207,10 +207,22 @@ func build(level:int=0):
 		for x in [18.0,23.0,35.0,44.0]:
 			var debris:=Node3D.new()
 			add_child(debris)
-			debris.position=Vector3(x,6,-2.8)
+			debris.position=Vector3(x,6,-.9)
 			block(Vector3.ZERO,Vector3(1.1,1.5,1.2),stone)
 			finish(debris)
 			hazards.append([debris,debris.position,0.0])
+	# Rock masses join the masonry foundations to the canyon landscape.
+	var islands:Array=[Vector2(-3,9),Vector2(21,7),Vector2(41,7),Vector2(63,9)] if level==0 else ([Vector2(-3,9),Vector2(20,6),Vector2(35,4),Vector2(44,3),Vector2(54,5)] if level==1 else [Vector2(-3,9)])
+	for island in islands:
+		crag(Vector3(island.x,-23,-2.8),island.y,21.0,basalt)
+		crag(Vector3(island.x,-22,-8),island.y*.85,24.0,moss.lerp(stone,.6))
+	if level==2:
+		for z in [-10,-18,-24]:
+			crag(Vector3(13,-23,z),5.5,21.0,basalt)
+		for z in [-9,-17,-23]:
+			arch(Vector3(13,5.8,z),3.1,.65)
+		block(Vector3(13,9.5,-17),Vector3(9,.6,18),trim)
+	finish(self)
 	for p in anchors:
 		var pivot:=Node3D.new()
 		add_child(pivot)
@@ -289,7 +301,7 @@ func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
 		if x<h[1].x-4.5 and h[2]==0: continue
 		if h[2]==0: impact.emit(h[1])
 		h[2]=minf(3,h[2]+dt)
-		h[0].position=h[1]+Vector3(0,-13*h[2]*h[2],0)
+		h[0].position=h[1]+Vector3(.7*h[2],-9*h[2]*h[2],0)
 		h[0].rotation.z=h[2]*2.8
 	for i in temple.size():
 		var f:Array=temple[i]
@@ -309,7 +321,8 @@ func collapse(pos:Vector3,grounded:bool,dt:float)->bool:
 			sound=true
 		if f[3]:
 			f[2]=minf(3,f[2]+dt)
-			var t:float=maxf(0,f[2]-2.2)
+			var t:float=maxf(0,f[2]-1.35)
+			if f[2]<1.35: f[0].position=f[1]+Vector3(0,sin(f[2]*65)*.035,0)
 			f[0].position=f[1]+Vector3(0,-6*t*t,0)
 			f[0].rotation.z=-t*.39
 	for f in falling_stone:
