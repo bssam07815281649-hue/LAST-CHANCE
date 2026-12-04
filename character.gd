@@ -12,6 +12,7 @@ var turned:=false
 var orbit:=false
 var orbit_angle:=0.0
 var orbit_radius:=5.0
+var orbit_height:=0.0
 const RUN_SPEED:=7.5
 const GRAVITY:=23.0
 const FIRST_JUMP:=7.4
@@ -82,7 +83,7 @@ func attach(p:Vector3):
 func release():
 	if orbit:
 		velocity=Vector3(-sin(orbit_angle),0,cos(orbit_angle))*9.0
-		velocity.y=2.5
+		velocity.y=4.2
 		orbit=false
 	if tether: swing_exit=true
 	tether=false
@@ -142,14 +143,16 @@ func advance(dt:float):
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
 		velocity.y=FIRST_JUMP if first else SECOND_JUMP
-		if absf(drive.x)>.1 and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
+		if not turned and absf(drive.x)>.1 and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
 		jumps_used+=1
 		jump_buffer=0
 		coyote=0
 	jump_request=false
 	if orbit:
 		orbit_angle+=1.65*dt
-		var next:=Vector3(target.x+cos(orbit_angle)*orbit_radius,target.y-3.0,target.z+sin(orbit_angle)*orbit_radius)
+		orbit_radius=move_toward(orbit_radius,5.0,2.0*dt)
+		orbit_height=move_toward(orbit_height,target.y-2.0,2.5*dt)
+		var next:=Vector3(target.x+cos(orbit_angle)*orbit_radius,orbit_height,target.z+sin(orbit_angle)*orbit_radius)
 		velocity=(next-position)/dt
 	elif tether:
 		var delta_pos:=chest()+velocity*dt-target
@@ -159,6 +162,7 @@ func advance(dt:float):
 		velocity=velocity.limit_length(15.0)
 	elif not swing_exit:
 		velocity.x=clampf(velocity.x,-RUN_SPEED,RUN_SPEED)
+		if turned: velocity.z=clampf(velocity.z,-RUN_SPEED,RUN_SPEED)
 	var descent:=velocity.y
 	move_and_slide()
 	if not tether and not is_on_floor() and descent<-.8 and direction.x>.1 and grip_lock<=0:
