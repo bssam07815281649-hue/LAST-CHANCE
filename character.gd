@@ -82,7 +82,7 @@ func attach(p:Vector3):
 
 func release():
 	if orbit:
-		velocity=Vector3(-sin(orbit_angle),0,cos(orbit_angle))*9.0
+		velocity=Vector3(sin(orbit_angle),0,-cos(orbit_angle))*9.0
 		velocity.y=4.2
 		orbit=false
 	if tether: swing_exit=true
@@ -91,7 +91,7 @@ func release():
 
 func advance(dt:float):
 	var drive:=Vector3(direction.x,0,direction.y if tether else 0.0)
-	if turned and not tether: drive=Vector3(0,0,direction.x)
+	if turned and not tether: drive=Vector3(0,0,-direction.x)
 	grip_lock=maxf(0,grip_lock-dt)
 	if is_instance_valid(ledge):
 		var edge:=ledge.to_global(grip)
@@ -112,7 +112,7 @@ func advance(dt:float):
 			return
 	var grounded:=is_on_floor()
 	if grounded:
-		if turn_course and position.z>=8 and absf(position.x-13)<2.1:
+		if turn_course and position.z<=-8 and absf(position.x-13)<2.1:
 			turned=true
 			swing_exit=false
 		elif absf(position.z)<.65: swing_exit=false
@@ -149,7 +149,7 @@ func advance(dt:float):
 		coyote=0
 	jump_request=false
 	if orbit:
-		orbit_angle+=1.65*dt
+		orbit_angle-=1.65*dt
 		orbit_radius=move_toward(orbit_radius,5.0,2.0*dt)
 		orbit_height=move_toward(orbit_height,target.y-2.0,2.5*dt)
 		var next:=Vector3(target.x+cos(orbit_angle)*orbit_radius,orbit_height,target.z+sin(orbit_angle)*orbit_radius)
