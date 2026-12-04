@@ -510,7 +510,7 @@ func _physics_process(dt:float):
 	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 2.0.0"
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 2.0.1"
 	if stage_id==2 and hero.orbit:
 		var tangent:=Vector3(sin(hero.orbit_angle),0,-cos(hero.orbit_angle))
 		var toward:=Vector3(13,hero.position.y,-9)-hero.position
