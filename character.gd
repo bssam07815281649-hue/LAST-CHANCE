@@ -17,6 +17,7 @@ const RUN_SPEED:=7.5
 const GRAVITY:=23.0
 const FIRST_JUMP:=7.4
 const SECOND_JUMP:=6.2
+const SWING_SPEED:=12.0
 var jump_buffer:=0.0
 var coyote:=0.0
 var avatar:Node3D
@@ -82,8 +83,8 @@ func attach(p:Vector3):
 
 func release():
 	if orbit:
-		velocity=Vector3(sin(orbit_angle),0,-cos(orbit_angle))*9.0
-		velocity.y=4.2
+		velocity=Vector3(sin(orbit_angle),0,-cos(orbit_angle))*orbit_radius*1.65
+		velocity.y=3.4
 		orbit=false
 	if tether: swing_exit=true
 	tether=false
@@ -101,12 +102,12 @@ func advance(dt:float):
 		elif jump_request:
 			ledge=null
 			jump_request=false
-			velocity=Vector3(3.8,7.7,0)
+			velocity=Vector3(0,7.7,-3.8) if turned else Vector3(3.8,7.7,0)
 			jumps_used=1
 			climb_time=.32
 			grip_lock=.4
 		else:
-			global_position=edge-Vector3(.39,1.23,0)
+			global_position=edge-(Vector3(0,1.23,-.39) if turned else Vector3(.39,1.23,0))
 			velocity=Vector3.ZERO
 			if anim.current_animation!="Spellcast_Raise": anim.play("Spellcast_Raise",.1)
 			return
@@ -132,7 +133,7 @@ func advance(dt:float):
 	else:
 		if tether:
 			velocity+=drive*12.0*dt
-		elif drive.length()>.1:
+		elif drive.length()>.1 and not swing_exit:
 			velocity.x=move_toward(velocity.x,drive.x*RUN_SPEED,9*dt)
 			if turned: velocity.z=move_toward(velocity.z,drive.z*RUN_SPEED,9*dt)
 	if not tether and not swing_exit:
@@ -143,7 +144,9 @@ func advance(dt:float):
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
 		velocity.y=FIRST_JUMP if first else SECOND_JUMP
-		if not turned and absf(drive.x)>.1 and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
+		if not swing_exit and absf(drive.x)+absf(drive.z)>.1:
+			if turned and absf(velocity.z)<4.5: velocity.z=signf(drive.z)*4.5
+			elif not turned and absf(velocity.x)<4.5: velocity.x=signf(drive.x)*4.5
 		jumps_used+=1
 		jump_buffer=0
 		coyote=0
@@ -159,14 +162,14 @@ func advance(dt:float):
 		if delta_pos.length()>length:
 			velocity=(target+delta_pos.normalized()*length-chest())/dt
 	if tether and not orbit:
-		velocity=velocity.limit_length(15.0)
+		velocity=velocity.limit_length(SWING_SPEED)
 	elif not swing_exit:
 		velocity.x=clampf(velocity.x,-RUN_SPEED,RUN_SPEED)
 		if turned: velocity.z=clampf(velocity.z,-RUN_SPEED,RUN_SPEED)
 	var descent:=velocity.y
 	move_and_slide()
 	if not tether and not is_on_floor() and descent<-.8 and direction.x>.1 and grip_lock<=0:
-		var probe:=position+Vector3(.49,1.60,0)
+		var probe:=position+(Vector3(0,1.60,-.49) if turned else Vector3(.49,1.60,0))
 		var ray:=PhysicsRayQueryParameters3D.create(probe,probe-Vector3.UP*.92)
 		ray.exclude=[get_rid()]
 		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
