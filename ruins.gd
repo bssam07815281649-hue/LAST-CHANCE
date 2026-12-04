@@ -153,7 +153,8 @@ func build(level:int=0):
 		deck(-10,8,0,4.5,0)
 		deck(14,19,0,4.5,.65)
 		deck(19,24,0,4.5,.65,true)
-		deck(30,45,0,4.5,-.7)
+		deck(30,36,0,4.5,-.7)
+		deck(39,45,0,4.5,.15)
 	else:
 		deck(-10,8,0,4.5,0)
 		var landing:=Node3D.new()
@@ -164,6 +165,7 @@ func build(level:int=0):
 		finish(landing)
 		collider(Vector3(7,-.6,0),Vector3(14,.6,4.5),landing)
 	var anchors:Array[Vector3]=[Vector3(11,4.2,0),Vector3(28,4.2,0)]
+	if level==1: anchors=[Vector3(11,4.5,0),Vector3(27,4.4,0)]
 	if level==2: anchors=[Vector3(8,3.8,5)]
 	for p in anchors:
 		var pivot:=Node3D.new()
