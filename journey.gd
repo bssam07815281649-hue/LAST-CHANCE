@@ -40,6 +40,9 @@ var previous_x:=-5.0
 var feedback:=true
 var tension:=AudioStreamPlayer.new()
 var camera_initialized:=false
+var last_grounded:=false
+var last_tether:=false
+var shot_blend:=0.0
 var zones:=[Vector3(-5,3.5,9),Vector3(-2,5,14),Vector3(-4,3.8,10),Vector3(2,6,15),Vector3(-5,4,10)]
 const SPAWNS:=[Vector3(-5,.12,0),Vector3(21,-.20,0),Vector3(50,-4.65,0)]
 
@@ -189,7 +192,7 @@ func menu_page(kicker:String,heading:String):
 
 func title():
 	phase="title"
-	menu_page("THE SUNDERING / BUILD 1.6.0","LAST CHANCE")
+	menu_page("THE SUNDERING / BUILD 2.0.0","LAST CHANCE")
 	if settings.has_section_key("journey","checkpoint"):
 		button("Continue",func():begin(int(settings.get_value("journey","checkpoint"))),menu)
 	button("Stage 1 · Training",func():begin(0),menu)
@@ -241,6 +244,9 @@ func respawn():
 	clear_touch()
 	last_run=1.0
 	camera_initialized=false
+	shot_blend=0
+	last_grounded=false
+	last_tether=false
 	camera_step(1)
 
 func resume():
@@ -408,13 +414,17 @@ func camera_step(dt:float):
 	if not hero.turned: offset.z=maxf(offset.z,absf(attention.x-p.x)*1.05)
 	if hero.tether and not hero.orbit:
 		offset=offset.lerp(Vector3(-3,5,13),.7)
+	shot_blend=move_toward(shot_blend,1.0 if hero.tether or hero.swing_exit else 0.0,dt*2.5)
+	if not hero.turned and not hero.orbit:
+		offset=Vector3(-3.5,2.7,6.8).lerp(Vector3(-2.8,4.8,10.8),shot_blend)
+		focus=p.lerp(attention,.40*shot_blend)+Vector3(1.0,1.1,0)
 	var desired:=p+offset
 	var query:=PhysicsRayQueryParameters3D.create(focus,desired)
 	query.exclude=[hero.get_rid()]
 	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty(): desired=hit.position+hit.normal*.26
 	cam.position=cam.position.lerp(desired,1-exp(-6*dt)) if camera_initialized else desired
-	var cinematic_fov:=72.0 if hero.tether else (57.0 if slow>0 else 61.0)
+	var cinematic_fov:=lerpf(58.0,70.0,shot_blend)
 	cam.fov=lerpf(cam.fov,cinematic_fov,1-exp(-4*dt))
 	var look:=focus+Vector3(sin(clock*81),cos(clock*72),0)*shake*.5
 	if camera_initialized and cam.position.distance_to(look)>.2:
@@ -448,7 +458,16 @@ func _physics_process(dt:float):
 	if hero.tether and attached>=0:
 		hero.target=ruins.rings[attached]
 		if ruins.strain[attached]>=1.75: hero.release()
+	var before_y:float=hero.velocity.y
 	hero.advance(dt)
+	if hero.is_on_floor() and not last_grounded and before_y < -3.0:
+		bursts.burst(hero.position)
+		shake=maxf(shake,.07)
+	if last_tether and not hero.tether:
+		bursts.burst(hero.chest(),true)
+		slow=.12
+	last_grounded=hero.is_on_floor()
+	last_tether=hero.tether
 	for h in ruins.hazards:
 		if h[2]>0 and h[0].position.distance_to(hero.chest())<1.18 and hero.stagger<=0:
 			hero.velocity.x-=2.5
@@ -478,7 +497,7 @@ func _physics_process(dt:float):
 	
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
-	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 1.6.0"
+	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]+" · 2.0.0"
 	if stage_id==2 and hero.orbit:
 		var tangent:=Vector3(sin(hero.orbit_angle),0,-cos(hero.orbit_angle))
 		var toward:=Vector3(13,hero.position.y,-9)-hero.position
@@ -488,7 +507,7 @@ func _physics_process(dt:float):
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
 	elif stage_id==0 and x>56: status.text="FINAL TERRACE · Keep moving"
-	elif stage_id==1 and x>=19 and x<24: status.text="STONE IS GIVING WAY · Run and jump"
+	elif stage_id==1 and ((x>=20 and x<25) or (x>=41 and x<46)): status.text="STONE IS GIVING WAY · Run and jump"
 	elif hero.tether and ruins.strain[attached]>1: status.text="ANCHOR BREAKING · Transfer or release"
 	marker.visible=candidate>=0
 	if candidate>=0:
