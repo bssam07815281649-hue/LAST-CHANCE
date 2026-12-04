@@ -14,9 +14,9 @@ var orbit_angle:=0.0
 var orbit_radius:=5.0
 var orbit_height:=0.0
 const RUN_SPEED:=7.5
-const GRAVITY:=23.0
-const FIRST_JUMP:=7.4
-const SECOND_JUMP:=6.2
+const GRAVITY:=25.0
+const FIRST_JUMP:=8.2
+const SECOND_JUMP:=6.7
 const SWING_SPEED:=12.0
 var jump_buffer:=0.0
 var coyote:=0.0
@@ -139,7 +139,7 @@ func advance(dt:float):
 	if not tether and not swing_exit:
 		if turned: velocity.x=clampf((13.0-position.x)*12.0,-3.0,3.0)
 		else: velocity.z=clampf(-position.z*12.0,-3.0,3.0)
-	velocity.y-=GRAVITY*dt
+	velocity.y-=GRAVITY*dt*(1.25 if velocity.y<0 and not tether else 1.0)
 	if jump_buffer>0 and not tether and jumps_used<2:
 		var first:=grounded or (coyote>0 and jumps_used==0)
 		if not first and jumps_used==0: jumps_used=1
@@ -154,7 +154,7 @@ func advance(dt:float):
 	if orbit:
 		orbit_angle-=1.65*dt
 		orbit_radius=move_toward(orbit_radius,5.0,2.0*dt)
-		orbit_height=move_toward(orbit_height,target.y-2.0,2.5*dt)
+		orbit_height=move_toward(orbit_height,target.y-5.0,2.5*dt)
 		var next:=Vector3(target.x+cos(orbit_angle)*orbit_radius,orbit_height,target.z+sin(orbit_angle)*orbit_radius)
 		velocity=(next-position)/dt
 	elif tether:
@@ -185,6 +185,7 @@ func advance(dt:float):
 	if flat.length()>.25:
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(flat.x,flat.y),1-exp(-10*dt))
 	var clip:="Idle"
+	anim.speed_scale=clampf(flat.length()/RUN_SPEED,.85,1.2) if is_on_floor() else 1.0
 	if tether:
 		clip="Jump_Idle"
 		avatar.rotation.z=lerpf(avatar.rotation.z,clampf(velocity.x*.026,-.45,.45),.13)
@@ -210,6 +211,8 @@ func advance(dt:float):
 	else:
 		skeleton.clear_bones_global_pose_override()
 		avatar.rotation.z=lerpf(avatar.rotation.z,sin(stagger*25)*stagger,.2)
+		if not is_on_floor() and roll_time<=0:
+			avatar.rotation.x=clampf(-velocity.y*.035,-.32,.32)
 		if not is_on_floor(): clip="Jump_Start" if velocity.y>2 else "Jump_Idle"
 		elif not was_grounded: landing=.13
 		if is_on_floor():
