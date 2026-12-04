@@ -286,9 +286,10 @@ func hook():
 		attached=candidate
 		ruins.used(attached)
 		hero.attach(ruins.rings[attached])
-		if stage_id==2:
+		if stage_id==2 and not hero.turned:
 			var radial:=hero.position-hero.target
-			hero.orbit_radius=clampf(Vector2(radial.x,radial.z).length(),4.8,5.2)
+			hero.orbit_radius=maxf(1.5,Vector2(radial.x,radial.z).length())
+			hero.orbit_height=hero.position.y
 			hero.orbit_angle=atan2(radial.z,radial.x)
 			hero.orbit=true
 		bursts.burst(hero.target,true)
@@ -449,11 +450,11 @@ func _physics_process(dt:float):
 	for i in ruins.rings.size():
 		var p:=ruins.rings[i]
 		var v:=p-hero.chest()
-		if ruins.strain[i]>=1.75 or v.length()>11.5 or (hero.tether and i==attached): continue
+		if (stage_id==2 and hero.turned) or ruins.strain[i]>=1.75 or v.length()>(7.5 if stage_id==2 else 11.5) or (hero.tether and i==attached): continue
 		var aim:=Vector3(hero.direction.x,0,hero.direction.y)
 		if aim.length()<.2: aim=Vector3.RIGHT
 		var score:=v.normalized().dot(aim)-v.length()*.045
-		if v.dot(aim)<-1.0: continue
+		if stage_id!=2 and v.dot(aim)<-1.0: continue
 		if score>best:
 			best=score
 			candidate=i
@@ -468,11 +469,13 @@ func _physics_process(dt:float):
 	if hero.position.y < -13: respawn()
 	camera_step(dt)
 	status.text=["STAGE 1 · TRAINING","STAGE 2 · COLLAPSE","STAGE 3 · CIRCULAR TURN"][stage_id]
-	if x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
+	if stage_id==2 and hero.orbit: status.text+="\nRelease when moving toward the next bridge"
+	elif stage_id==2 and hero.turned: status.text+="\nFollow the new path"
+	elif x<8: status.text+="\nDrag to run · Swipe up twice to double jump · Touch to hook"
 	elif hero.tether: status.text+="\nDrag to swing · Lift to release"
 	if is_instance_valid(hero.ledge): status.text="HOLDING THE LEDGE · Jump to climb"
 	elif x>64 and x<71: status.text="LAST SPAN · Jump the breach"
-	elif x>=19 and x<28: status.text="STONE IS GIVING WAY · Run and jump"
+	elif stage_id==1 and x>=19 and x<24: status.text="STONE IS GIVING WAY · Run and jump"
 	elif hero.tether and ruins.strain[attached]>1: status.text="ANCHOR BREAKING · Transfer or release"
 	marker.visible=candidate>=0
 	if candidate>=0:
