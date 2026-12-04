@@ -417,6 +417,8 @@ func camera_step(dt:float):
 	if not hero.turned: offset.z=maxf(offset.z,absf(attention.x-p.x)*1.05)
 	if hero.tether and not hero.orbit:
 		offset=offset.lerp(Vector3(-3,5,13),.7)
+	elif hero.swing_exit:
+		offset=offset.lerp(Vector3(-3.2,3.5,8.2),.72)
 	shot_blend=move_toward(shot_blend,1.0 if hero.tether or hero.swing_exit else 0.0,dt*2.5)
 	if not hero.turned and not hero.orbit:
 		offset=Vector3(-3.5,2.7,6.8).lerp(Vector3(-2.8,4.8,10.8),shot_blend)

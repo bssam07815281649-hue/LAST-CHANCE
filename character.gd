@@ -42,6 +42,7 @@ var grapple_pose:=0.0
 var slam_pose:=0.0
 var double_jump_used:=false
 var swing_time:=0.0
+var release_time:=0.0
 
 func _ready():
 	var c:=CollisionShape3D.new()
@@ -117,8 +118,9 @@ func release():
 			if flat_tangent.length()<.2: flat_tangent=Vector3.RIGHT if not turned else Vector3.FORWARD
 			var launch_speed:=clampf(tangent.length()*.52,5.5,9.0)
 			velocity=flat_tangent.normalized()*launch_speed
-			velocity.y=clampf(tangent.y*.08,0.0,2.0)
+			velocity.y=clampf(tangent.y*.08-1.0,-2.0,1.2)
 		swing_exit=true
+		release_time=.42
 		release_pose=.38
 	tether=false
 	for segment in rope_segments: segment.hide()
@@ -227,6 +229,9 @@ func advance(dt:float):
 	climb_time=maxf(0,climb_time-dt)
 	grapple_pose=maxf(0,grapple_pose-dt)
 	slam_pose=maxf(0,slam_pose-dt)
+	release_time=maxf(0,release_time-dt)
+	if swing_exit and release_time<=0:
+		swing_exit=false
 	if tether: swing_time+=dt
 	avatar.rotation.x=TAU*(1-roll_time/.34) if roll_time>0 else -.28*climb_time/.32
 	avatar.position.y=sin(PI*roll_time/.34)*.65
